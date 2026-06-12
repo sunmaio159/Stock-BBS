@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.stockbbs.mapper.PostMapper">
+
+  <resultMap id="postMap" type="com.stockbbs.model.Post">
+    <id property="id" column="id"/>
+    <result property="fid" column="post_id"/>
+    <result property="stockCode" column="stock_code"/>
+    <result property="stockName" column="stock_name"/>
+    <result property="gubaName" column="guba_name"/>
+    <result property="title" column="title"/>
+    <result property="content" column="content"/>
+    <result property="author" column="author_name"/>
+    <result property="readCount" column="read_count"/>
+    <result property="commentCount" column="comment_count"/>
+    <result property="likeCount" column="like_count"/>
+    <result property="isTop" column="is_top"/>
+    <result property="postSource" column="post_source"/>
+    <result property="collectTime" column="collect_time"/>
+    <result property="publishTime" column="publish_time"/>
+    <result property="updateTime" column="update_time"/>
+  </resultMap>
+
+  <select id="findByFid" resultMap="postMap">
+    SELECT * FROM guba_post WHERE post_id = #{fid} LIMIT 1
+  </select>
+
+  <select id="findTop5ByStockCodeAndPublishTimeNotNullOrderByPublishTimeDesc" resultMap="postMap">
+    SELECT * FROM guba_post
+    WHERE stock_code = #{stockCode} AND publish_time IS NOT NULL
+    ORDER BY publish_time DESC LIMIT 5
+  </select>
+
+  <select id="findTop50ByStockCodeOrderByPublishTimeDesc" resultMap="postMap">
+    SELECT * FROM guba_post
+    WHERE stock_code = #{stockCode}
+    ORDER BY publish_time DESC LIMIT 50
+  </select>
+
+  <select id="countByStockCode" resultType="long">
+    SELECT COUNT(id) FROM guba_post WHERE stock_code = #{stockCode}
+  </select>
+
+  <select id="findOverviewBatch" resultType="map">
+    SELECT p.stock_code AS stockCode, COUNT(p.id) AS total, MAX(p.publish_time) AS latestPostTime,
+           AVG(CASE WHEN s.source = 'CONTENT' THEN s.score END) AS sentimentScore
+    FROM guba_post p
+    LEFT JOIN sentiments s ON s.post_id = p.id AND s.source = 'CONTENT'
+    WHERE p.stock_code IN
+    <foreach collection="codes" item="code" open="(" separator="," close=")">
+      #{code}
+    </foreach>
+    AND p.publish_time IS NOT NULL
+    GROUP BY p.stock_code
+  </select>
+
+  <select id="findByCondition" resultMap="postMap">
+    SELECT * FROM guba_post
+    <where>
+      <if test="stockCode != null and stockCode != ''">
+        AND stock_code = #{stockCode}
+      </if>
+      <if test="keyword != null and keyword != ''">
+        AND (title LIKE CONCAT('%', #{keyword}, '%')
+        OR content LIKE CONCAT('%', #{keyword}, '%'))
+      </if>
+      <if test="postSource != null and postSource != ''">
+        <choose>
+          <when test="postSource == 'LATEST_POST'">
+            AND (post_source IS NULL OR post_source = '' OR FIND_IN_SET(#{postSource}, post_source))
+          </when>
+          <otherwise>
+            AND FIND_IN_SET(#{postSource}, post_source)
+          </otherwise>
+        </choose>
+      </if>
+    </where>
+    ORDER BY publish_time DESC
+  </select>
+
+  <select id="countByCondition" resultType="int">
+    SELECT COUNT(id) FROM guba_post
+    <where>
+      <if test="stockCode != null and stockCode != ''">
+        AND stock_code = #{stockCode}
+      </if>
+      <if test="keyword != null and keyword != ''">
+        AND (title LIKE CONCAT('%', #{keyword}, '%')
+        OR content LIKE CONCAT('%', #{keyword}, '%'))
+      </if>
+      <if test="postSource != null and postSource != ''">
+        <choose>
+          <when test="postSource == 'LATEST_POST'">
+            AND (post_source IS NULL OR post_source = '' OR FIND_IN_SET(#{postSource}, post_source))
+          </when>
+          <otherwise>
+            AND FIND_IN_SET(#{postSource}, post_source)
+          </otherwise>
+        </choose>
+      </if>
+    </where>
+  </select>
+
+  <select id="findTopHotByStockCode" resultMap="postMap">
+    SELECT * FROM guba_post
+    WHERE stock_code = #{stockCode}
+    ORDER BY comment_count DESC, read_count DESC, like_count DESC, publish_time DESC
+    LIMIT #{limit}
+  </select>
+
+  <select id="findHotRank" resultType="map">
+    SELECT p.stock_code AS stockCode,
+           COALESCE(MAX(p.stock_name), p.stock_code) AS stockName,
+           COUNT(p.id) AS postCount,
+           COALESCE(SUM(p.comment_count), 0) AS commentCount,
+           COALESCE(SUM(p.like_count), 0) AS likeCount,
+           COALESCE(SUM(p.read_count), 0) AS readCount,
+           ROUND(COUNT(p.id) * 5 + COALESCE(SUM(p.comment_count), 0) * 3
+             + COALESCE(SUM(p.like_count), 0) * 2
+             + LOG10(COALESCE(SUM(p.read_count), 0) + 1) * 10, 2) AS hotScore
+    FROM guba_post p
+    WHERE p.publish_time &gt;= #{since}
+    GROUP BY p.stock_code
+    ORDER BY hotScore DESC
+    LIMIT #{limit}
+  </select>
+
+  <select id="findStockPostStats" resultType="map">
+    SELECT COUNT(id) AS totalPosts,
+           COALESCE(SUM(read_count), 0) AS totalReadCount,
+           COALESCE(SUM(comment_count), 0) AS totalCommentCount,
+           COALESCE(SUM(like_count), 0) AS totalLikeCount,
+           SUM(CASE WHEN publish_time &gt;= #{since24h} THEN 1 ELSE 0 END) AS postCount24h,
+           COALESCE(SUM(CASE WHEN publish_time &gt;= #{since24h} THEN comment_count ELSE 0 END), 0) AS commentCount24h,
+           SUM(CASE WHEN publish_time &gt;= #{since7d} THEN 1 ELSE 0 END) AS postCount7d,
+           COALESCE(SUM(CASE WHEN publish_time &gt;= #{since7d} THEN comment_count ELSE 0 END), 0) AS commentCount7d
+    FROM guba_post
+    WHERE stock_code = #{stockCode}
+  </select>
+
+  <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+    INSERT INTO guba_post (post_id, stock_code, stock_name, guba_name, title, content,
+    author_name, read_count, comment_count, like_count, is_top,
+    post_source, collect_time, publish_time, update_time)
+    VALUES (#{fid}, #{stockCode}, #{stockName}, #{gubaName}, #{title}, #{content},
+    #{author}, #{readCount}, #{commentCount}, #{likeCount}, #{isTop},
+    #{postSource}, #{collectTime}, #{publishTime}, #{updateTime})
+  </insert>
+
+  <update id="update">
+    UPDATE guba_post
+    SET content = #{content},
+        author_name = #{author},
+        publish_time = #{publishTime},
+        post_source = #{postSource},
+        update_time = #{updateTime}
+    WHERE id = #{id}
+  </update>
+</mapper>

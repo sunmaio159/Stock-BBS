@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.stockbbs.mapper.AlertEventMapper">
+
+  <resultMap id="alertEventMap" type="com.stockbbs.model.AlertEvent">
+    <id property="id" column="id"/>
+    <result property="stockCode" column="stock_code"/>
+    <result property="stockName" column="stock_name"/>
+    <result property="alertType" column="alert_type"/>
+    <result property="severity" column="severity"/>
+    <result property="title" column="title"/>
+    <result property="message" column="message"/>
+    <result property="metricValue" column="metric_value"/>
+    <result property="thresholdValue" column="threshold_value"/>
+    <result property="status" column="status"/>
+    <result property="triggerCount" column="trigger_count"/>
+    <result property="firstTriggerTime" column="first_trigger_time"/>
+    <result property="lastTriggerTime" column="last_trigger_time"/>
+    <result property="closeTime" column="close_time"/>
+    <result property="createTime" column="create_time"/>
+    <result property="updateTime" column="update_time"/>
+  </resultMap>
+
+  <select id="findRecent" resultMap="alertEventMap">
+    SELECT * FROM alert_event
+    <where>
+      <if test="status != null and status != ''">
+        AND status = #{status}
+      </if>
+    </where>
+    ORDER BY last_trigger_time DESC
+    LIMIT #{limit}
+  </select>
+
+  <select id="findOpenByStockCode" resultMap="alertEventMap">
+    SELECT * FROM alert_event
+    WHERE stock_code = #{stockCode} AND status = 'OPEN'
+    ORDER BY last_trigger_time DESC
+    LIMIT #{limit}
+  </select>
+
+  <select id="findOpenToday" resultMap="alertEventMap">
+    SELECT * FROM alert_event
+    WHERE stock_code = #{stockCode}
+      AND alert_type = #{alertType}
+      AND status = 'OPEN'
+      AND first_trigger_time &gt;= #{startOfDay}
+    ORDER BY id DESC
+    LIMIT 1
+  </select>
+
+  <select id="countOpenByStockCode" resultType="long">
+    SELECT COUNT(id) FROM alert_event
+    WHERE stock_code = #{stockCode} AND status = 'OPEN'
+  </select>
+
+  <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+    INSERT INTO alert_event (stock_code, stock_name, alert_type, severity, title, message,
+    metric_value, threshold_value, status, trigger_count, first_trigger_time, last_trigger_time,
+    create_time, update_time)
+    VALUES (#{stockCode}, #{stockName}, #{alertType}, #{severity}, #{title}, #{message},
+    #{metricValue}, #{thresholdValue}, #{status}, #{triggerCount}, #{firstTriggerTime}, #{lastTriggerTime},
+    #{createTime}, #{updateTime})
+  </insert>
+
+  <update id="bump">
+    UPDATE alert_event
+    SET trigger_count = trigger_count + 1,
+        metric_value = #{metricValue},
+        threshold_value = #{thresholdValue},
+        message = #{message},
+        last_trigger_time = #{lastTriggerTime},
+        update_time = #{updateTime}
+    WHERE id = #{id}
+  </update>
+</mapper>

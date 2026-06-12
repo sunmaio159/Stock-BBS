@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.stockbbs.mapper.StockConfigMapper">
+
+  <resultMap id="configMap" type="com.stockbbs.model.StockConfig">
+    <id property="id" column="id"/>
+    <result property="stockCode" column="stock_code"/>
+    <result property="stockName" column="stock_name"/>
+    <result property="gubaName" column="guba_name"/>
+    <result property="isMonitor" column="is_monitor"/>
+    <result property="collectInterval" column="collect_interval"/>
+    <result property="lastCollectTime" column="last_collect_time"/>
+  </resultMap>
+
+  <select id="findByIsMonitor" resultMap="configMap">
+    SELECT * FROM sys_stock_config WHERE is_monitor = #{isMonitor}
+  </select>
+
+  <select id="findByStockCode" resultMap="configMap">
+    SELECT * FROM sys_stock_config WHERE stock_code = #{stockCode} LIMIT 1
+  </select>
+
+  <select id="findByStockCodeIn" resultMap="configMap">
+    SELECT * FROM sys_stock_config WHERE stock_code IN
+    <foreach collection="codes" item="code" open="(" separator="," close=")">
+      #{code}
+    </foreach>
+  </select>
+
+  <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+    INSERT INTO sys_stock_config (stock_code, stock_name, guba_name, is_monitor, collect_interval, last_collect_time)
+    VALUES (#{stockCode}, #{stockName}, #{gubaName}, #{isMonitor}, #{collectInterval}, #{lastCollectTime})
+  </insert>
+
+  <update id="update">
+    UPDATE sys_stock_config
+    SET stock_name = #{stockName},
+        guba_name = #{gubaName},
+        is_monitor = #{isMonitor},
+        collect_interval = #{collectInterval},
+        last_collect_time = #{lastCollectTime}
+    WHERE id = #{id}
+  </update>
+
+  <delete id="deleteByStockCode">
+    DELETE FROM sys_stock_config WHERE stock_code = #{stockCode}
+  </delete>
+</mapper>

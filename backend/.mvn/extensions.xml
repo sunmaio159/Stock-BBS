@@ -1,0 +1,1 @@
+<?xml version="1.0" encoding="UTF-8"?><extensions><extension><groupId>org.apache.maven.wagon</groupId><artifactId>wagon-http</artifactId><version>3.5.3</version></extension></extensions>

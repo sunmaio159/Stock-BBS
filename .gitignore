@@ -1,0 +1,35 @@
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+coverage/
+
+# Backend
+backend/target/
+backend/.m2/
+hs_err_pid*
+
+# Build outputs
+out/
+
+# Logs
+*.log
+
+# Secrets / local env
+.env
+.env.*
+*.local
+
+# Temp / cache
+*.tmp
+*.bak
+.pytest_cache/
+__pycache__/
+
+# OS
+.DS_Store
+Thumbs.db

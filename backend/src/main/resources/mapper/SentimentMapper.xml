@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.stockbbs.mapper.SentimentMapper">
+
+  <resultMap id="sentimentMap" type="com.stockbbs.model.Sentiment">
+    <id property="id" column="id"/>
+    <result property="stockCode" column="stock_code"/>
+    <result property="postId" column="post_id"/>
+    <result property="source" column="source"/>
+    <result property="label" column="label"/>
+    <result property="score" column="score"/>
+    <result property="updateTime" column="update_time"/>
+  </resultMap>
+
+  <select id="findTopByPostIdAndSource" resultMap="sentimentMap">
+    SELECT * FROM sentiments
+    WHERE post_id = #{postId} AND source = #{source}
+    LIMIT 1
+  </select>
+
+  <select id="findBatchScores" resultType="map">
+    SELECT s.post_id AS postId, s.score FROM sentiments s
+    WHERE s.post_id IN
+    <foreach collection="postIds" item="pid" open="(" separator="," close=")">
+      #{pid}
+    </foreach>
+    AND s.source = #{source}
+  </select>
+
+  <select id="findDailySentimentHistory" resultType="map">
+    SELECT DATE(s.update_time) AS statDate,
+           ROUND(AVG(s.score), 2) AS avgScore,
+           SUM(CASE WHEN s.label = 'POSITIVE' THEN 1 ELSE 0 END) AS positive,
+           SUM(CASE WHEN s.label = 'NEUTRAL' THEN 1 ELSE 0 END) AS neutral,
+           SUM(CASE WHEN s.label = 'NEGATIVE' THEN 1 ELSE 0 END) AS negative,
+           COUNT(s.id) AS total
+    FROM sentiments s
+    WHERE s.stock_code = #{stockCode} AND s.update_time >= #{since}
+    GROUP BY DATE(s.update_time)
+    ORDER BY DATE(s.update_time) ASC
+  </select>
+
+  <select id="findSentimentSummary" resultType="map">
+    SELECT ROUND(AVG(score), 2) AS avgScore,
+           SUM(CASE WHEN label = 'POSITIVE' THEN 1 ELSE 0 END) AS positive,
+           SUM(CASE WHEN label = 'NEUTRAL' THEN 1 ELSE 0 END) AS neutral,
+           SUM(CASE WHEN label = 'NEGATIVE' THEN 1 ELSE 0 END) AS negative,
+           COUNT(id) AS total
+    FROM sentiments
+    WHERE stock_code = #{stockCode} AND update_time &gt;= #{since}
+      AND source = 'CONTENT'
+  </select>
+
+  <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+    INSERT INTO sentiments (stock_code, post_id, source, label, score, update_time)
+    VALUES (#{stockCode}, #{postId}, #{source}, #{label}, #{score}, #{updateTime})
+  </insert>
+
+  <insert id="insertBatch">
+    INSERT INTO sentiments (stock_code, post_id, source, label, score, update_time)
+    VALUES
+    <foreach collection="list" item="s" separator=",">
+      (#{s.stockCode}, #{s.postId}, #{s.source}, #{s.label}, #{s.score}, #{s.updateTime})
+    </foreach>
+  </insert>
+</mapper>

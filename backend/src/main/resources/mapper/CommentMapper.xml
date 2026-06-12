@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.stockbbs.mapper.CommentMapper">
+
+  <resultMap id="commentMap" type="com.stockbbs.model.Comment">
+    <id property="id" column="id"/>
+    <result property="replyId" column="comment_id"/>
+    <result property="postFid" column="post_id"/>
+    <result property="stockCode" column="stock_code"/>
+    <result property="author" column="author_name"/>
+    <result property="userId" column="author_id"/>
+    <result property="content" column="content"/>
+    <result property="replyTime" column="publish_time"/>
+    <result property="likeCount" column="like_count"/>
+    <result property="collectTime" column="collect_time"/>
+    <result property="updateTime" column="update_time"/>
+  </resultMap>
+
+  <select id="findByPostFidOrderByReplyFloorAsc" resultMap="commentMap">
+    SELECT * FROM guba_comment WHERE post_id = #{postFid} ORDER BY publish_time ASC, id ASC
+  </select>
+
+  <select id="findByStockCodeOrderByCollectTimeDesc" resultMap="commentMap">
+    SELECT * FROM guba_comment WHERE stock_code = #{stockCode} ORDER BY collect_time DESC
+  </select>
+
+  <select id="findRecentByStockCode" resultMap="commentMap">
+    SELECT * FROM guba_comment
+    WHERE stock_code = #{stockCode} AND collect_time >= #{since}
+    ORDER BY collect_time DESC
+  </select>
+
+  <select id="findByReplyId" resultMap="commentMap">
+    SELECT * FROM guba_comment WHERE comment_id = #{replyId} LIMIT 1
+  </select>
+
+  <delete id="deleteByPostFid">
+    DELETE FROM guba_comment WHERE post_id = #{postFid}
+  </delete>
+
+  <select id="existsByReplyId" resultType="boolean">
+    SELECT COUNT(1) FROM guba_comment WHERE comment_id = #{replyId} LIMIT 1
+  </select>
+
+  <select id="countByPostFid" resultType="long">
+    SELECT COUNT(id) FROM guba_comment WHERE post_id = #{postFid}
+  </select>
+
+  <select id="countByStockCode" resultType="long">
+    SELECT COUNT(id) FROM guba_comment WHERE stock_code = #{stockCode}
+  </select>
+
+  <select id="findStockCommentStats" resultType="map">
+    SELECT COUNT(id) AS storedComments,
+           SUM(CASE WHEN publish_time &gt;= #{since24h} THEN 1 ELSE 0 END) AS storedComments24h,
+           COALESCE(SUM(like_count), 0) AS commentLikeCount
+    FROM guba_comment
+    WHERE stock_code = #{stockCode}
+  </select>
+
+  <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+    INSERT INTO guba_comment (comment_id, post_id, stock_code, content, author_id,
+    author_name, publish_time, like_count, collect_time, update_time)
+    VALUES (#{replyId}, #{postFid}, #{stockCode}, #{content}, #{userId},
+    #{author}, #{replyTime}, #{likeCount}, #{collectTime}, #{updateTime})
+  </insert>
+
+  <update id="update">
+    UPDATE guba_comment SET like_count = #{likeCount}, update_time = #{updateTime}
+    WHERE id = #{id}
+  </update>
+</mapper>

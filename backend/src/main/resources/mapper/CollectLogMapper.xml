@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.stockbbs.mapper.CollectLogMapper">
+
+  <resultMap id="logMap" type="com.stockbbs.model.CollectLog">
+    <id property="id" column="id"/>
+    <result property="stockCode" column="stock_code"/>
+    <result property="collectStatus" column="collect_status"/>
+    <result property="collectMessage" column="collect_message"/>
+    <result property="postCount" column="post_count"/>
+    <result property="commentCount" column="comment_count"/>
+    <result property="collectTime" column="collect_time"/>
+  </resultMap>
+
+  <select id="findTop10ByOrderByCollectTimeDesc" resultMap="logMap">
+    SELECT * FROM sys_collect_log ORDER BY collect_time DESC LIMIT 10
+  </select>
+
+  <select id="findCollectHealth" resultType="map">
+    SELECT stock_code AS stockCode,
+           COUNT(id) AS totalRuns,
+           SUM(CASE WHEN collect_status = 1 THEN 1 ELSE 0 END) AS successRuns,
+           SUM(CASE WHEN collect_status = 0 THEN 1 ELSE 0 END) AS failedRuns,
+           MAX(collect_time) AS latestCollectTime,
+           SUBSTRING_INDEX(GROUP_CONCAT(collect_message ORDER BY collect_time DESC SEPARATOR '||'), '||', 1) AS latestMessage
+    FROM sys_collect_log
+    GROUP BY stock_code
+    ORDER BY latestCollectTime DESC
+    LIMIT #{limit}
+  </select>
+
+  <select id="findRecentStatus" resultType="map">
+    SELECT COUNT(id) AS totalRuns,
+           SUM(CASE WHEN collect_status = 1 THEN 1 ELSE 0 END) AS successRuns,
+           SUM(CASE WHEN collect_status = 0 THEN 1 ELSE 0 END) AS failedRuns,
+           MAX(collect_time) AS latestCollectTime
+    FROM sys_collect_log
+    WHERE stock_code = #{stockCode} AND collect_time &gt;= #{since}
+  </select>
+
+  <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+    INSERT INTO sys_collect_log (stock_code, collect_status, collect_message,
+    post_count, comment_count, collect_time)
+    VALUES (#{stockCode}, #{collectStatus}, #{collectMessage},
+    #{postCount}, #{commentCount}, #{collectTime})
+  </insert>
+</mapper>
