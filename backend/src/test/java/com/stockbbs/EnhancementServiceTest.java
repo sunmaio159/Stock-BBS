@@ -133,13 +133,13 @@ class EnhancementServiceTest {
     when(enhancementService.roles()).thenReturn(List.of(Map.of("roleName", "管理员")));
     EnhancementController controller = new EnhancementController(enhancementService);
 
-    assertEquals("白酒", controller.hotSectors(20).getBody().get(0).get("sectorName"));
-    assertEquals("600519", controller.capitalAbnormal(20).getBody().get(0).get("stockCode"));
-    assertEquals("事件", controller.latestEvents(20).getBody().get(0).get("eventTitle"));
-    assertEquals("ma5", controller.factorDefinitions(50).getBody().get(0).get("factorCode"));
-    assertEquals("增强", controller.strategies(20).getBody().get(0).get("strategyName"));
-    assertEquals("LOG", controller.agentRunLogs(20).getBody().get(0).get("taskCode"));
-    assertEquals("茅台", controller.searchTrends(20).getBody().get(0).get("keyword"));
-    assertEquals("管理员", controller.roles().getBody().get(0).get("roleName"));
+    assertEquals("白酒", controller.hotSectors(20).getBody().getData().get(0).get("sectorName"));
+    assertEquals("600519", controller.capitalAbnormal(20).getBody().getData().get(0).get("stockCode"));
+    assertEquals("事件", controller.latestEvents(20).getBody().getData().get(0).get("eventTitle"));
+    assertEquals("ma5", controller.factorDefinitions(50).getBody().getData().get(0).get("factorCode"));
+    assertEquals("增强", controller.strategies(20).getBody().getData().get(0).get("strategyName"));
+    assertEquals("LOG", controller.agentRunLogs(20).getBody().getData().get(0).get("taskCode"));
+    assertEquals("茅台", controller.searchTrends(20).getBody().getData().get(0).get("keyword"));
+    assertEquals("管理员", controller.roles().getBody().getData().get(0).get("roleName"));
   }
 }

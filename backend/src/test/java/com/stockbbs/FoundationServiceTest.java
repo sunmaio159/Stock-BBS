@@ -166,10 +166,10 @@ class FoundationServiceTest {
     when(foundationService.createBackfillTask(anyMap())).thenReturn(Map.of("status", "FINISHED"));
     when(foundationService.agentTemplates(20)).thenReturn(List.of(Map.of("templateCode", "STOCK_DAILY_DEFAULT")));
 
-    assertEquals("eastmoney_guba", new DataSourceController(foundationService).sources().getBody().get(0).get("sourceCode"));
-    assertEquals(1, new TradeCalendarController(foundationService).today().getBody().get("tradeDay"));
-    assertEquals("stock_master", new MetadataController(foundationService).tables().getBody().get(0).get("tableName"));
-    assertEquals("FINISHED", new FoundationOpsController(foundationService).backfill(Map.of()).getBody().get("status"));
-    assertEquals("STOCK_DAILY_DEFAULT", new FoundationOpsController(foundationService).agentTemplates(20).getBody().get(0).get("templateCode"));
+    assertEquals("eastmoney_guba", new DataSourceController(foundationService).sources().getBody().getData().get(0).get("sourceCode"));
+    assertEquals(1, new TradeCalendarController(foundationService).today().getBody().getData().get("tradeDay"));
+    assertEquals("stock_master", new MetadataController(foundationService).tables().getBody().getData().get(0).get("tableName"));
+    assertEquals("FINISHED", new FoundationOpsController(foundationService).backfill(Map.of()).getBody().getData().get("status"));
+    assertEquals("STOCK_DAILY_DEFAULT", new FoundationOpsController(foundationService).agentTemplates(20).getBody().getData().get(0).get("templateCode"));
   }
 }
