@@ -96,10 +96,10 @@ class ScreenerServiceTest {
   void controllerRun_missingStrategyId_shouldReturnBadRequest() {
     ScreenerController controller = new ScreenerController(screenerService);
 
-    ResponseEntity<Map<String, Object>> response = controller.run(Map.of());
+    ResponseEntity<ApiResponse<Map<String, Object>>> response = controller.run(Map.of());
 
     assertEquals(400, response.getStatusCodeValue());
-    assertEquals("strategyId is required", response.getBody().get("message"));
+    assertEquals("strategyId is required", response.getBody().getData().get("message"));
     verifyNoInteractions(screenerService);
   }
 

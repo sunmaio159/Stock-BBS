@@ -94,5 +94,4 @@ void list_defaultParams_shouldUseDefaults() {
 
     assertEquals(200, response.getStatusCodeValue());
   }
-  }
 }

@@ -85,14 +85,14 @@ class ResearchPlatformServiceTest {
     when(researchPlatformService.agentReports("600519", 20)).thenReturn(List.of(Map.of("reportCode", "RPT")));
     when(researchPlatformService.users(20)).thenReturn(List.of(Map.of("username", "admin")));
 
-    assertEquals("600519", new FinanceController(researchPlatformService).summary("600519").getBody().get("stockCode"));
-    assertEquals(78, new CapitalFlowController(researchPlatformService).flow("600519").getBody().get("flowScore"));
-    assertEquals("事件", new EventController(researchPlatformService).timeline("600519", 20).getBody().get(0).get("eventTitle"));
-    assertEquals("新闻", new NewsController(researchPlatformService).search("茅台", 20).getBody().get(0).get("eventTitle"));
-    assertEquals("业绩", new OpinionController(researchPlatformService).topics("600519").getBody().get(0).get("topicName"));
-    assertEquals("BT", new BacktestController(researchPlatformService).tasks(20).getBody().get(0).get("taskCode"));
-    assertEquals("RPT", new AgentReportController(researchPlatformService).reports("600519", 20).getBody().get(0).get("reportCode"));
-    assertEquals("admin", new AdminController(researchPlatformService).users(20).getBody().get(0).get("username"));
+    assertEquals("600519", new FinanceController(researchPlatformService).summary("600519").getBody().getData().get("stockCode"));
+    assertEquals(78, new CapitalFlowController(researchPlatformService).flow("600519").getBody().getData().get("flowScore"));
+    assertEquals("事件", new EventController(researchPlatformService).timeline("600519", 20).getBody().getData().get(0).get("eventTitle"));
+    assertEquals("新闻", new NewsController(researchPlatformService).search("茅台", 20).getBody().getData().get(0).get("eventTitle"));
+    assertEquals("业绩", new OpinionController(researchPlatformService).topics("600519").getBody().getData().get(0).get("topicName"));
+    assertEquals("BT", new BacktestController(researchPlatformService).tasks(20).getBody().getData().get(0).get("taskCode"));
+    assertEquals("RPT", new AgentReportController(researchPlatformService).reports("600519", 20).getBody().getData().get(0).get("reportCode"));
+    assertEquals("admin", new AdminController(researchPlatformService).users(20).getBody().getData().get(0).get("username"));
   }
 
   @Test

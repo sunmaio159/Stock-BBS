@@ -1,7 +1,9 @@
 package com.stockbbs;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.stockbbs.config.LocalAuthInterceptor;
 import com.stockbbs.controller.EnhancementController;
+import com.stockbbs.model.ApiResponse;
 import com.stockbbs.service.EnhancementService;
 import com.stockbbs.service.SecurityService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -35,7 +37,7 @@ class LocalAuthInterceptorTest {
     when(securityService.authenticate("")).thenReturn(Map.of());
     when(response.getWriter()).thenReturn(new PrintWriter(body));
 
-    boolean allowed = new LocalAuthInterceptor(securityService).preHandle(request, response, new Object());
+    boolean allowed = new LocalAuthInterceptor(securityService, new ObjectMapper()).preHandle(request, response, new Object());
 
     assertFalse(allowed);
     verify(response).setStatus(HttpServletResponse.SC_UNAUTHORIZED);
@@ -50,7 +52,7 @@ class LocalAuthInterceptorTest {
     when(securityService.authenticate("token")).thenReturn(Map.of("username", "admin", "roleName", "ADMIN"));
     when(securityService.hasPermission("ADMIN", "/api/admin/roles", "GET")).thenReturn(true);
 
-    boolean allowed = new LocalAuthInterceptor(securityService).preHandle(request, response, new Object());
+    boolean allowed = new LocalAuthInterceptor(securityService, new ObjectMapper()).preHandle(request, response, new Object());
 
     assertTrue(allowed);
   }
@@ -60,7 +62,7 @@ class LocalAuthInterceptorTest {
     when(enhancementService.compareBacktests(List.of("A", "B"))).thenReturn(List.of(Map.of("taskCode", "A")));
     EnhancementController controller = new EnhancementController(enhancementService);
 
-    List<Map<String, Object>> result = controller.compareBacktests(Map.of("taskCodes", List.of("A", "B"))).getBody();
+    List<Map<String, Object>> result = controller.compareBacktests(Map.of("taskCodes", List.of("A", "B"))).getBody().getData();
 
     assertEquals("A", result.get(0).get("taskCode"));
   }
