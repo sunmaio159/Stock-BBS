@@ -6,10 +6,6 @@ import com.stockbbs.service.impl.GubaCrawlerService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.api.extension.ExtensionContext;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.cache.CacheManager;
@@ -126,6 +122,8 @@ class GubaCrawlerServiceTest {
                 .thenReturn(MOCK_LIST_RE_JSON);
         when(restTemplate.getForObject(contains("article_content"), eq(String.class)))
                 .thenThrow(new RuntimeException("模拟详情页失败"));
+        when(restTemplate.getForObject(contains("guba.eastmoney.com/list"), eq(String.class)))
+                .thenReturn("");
 
         List<Post> posts = crawler.crawlPosts("600519");
 
@@ -213,6 +211,8 @@ class GubaCrawlerServiceTest {
                 .thenReturn(emptyContentJson);
         when(restTemplate.getForObject(contains("article_content"), eq(String.class)))
                 .thenThrow(new RuntimeException("模拟详情页失败"));
+        when(restTemplate.getForObject(contains("guba.eastmoney.com/list"), eq(String.class)))
+                .thenReturn("");
 
         List<Post> posts = crawler.crawlPosts("600519");
         assertEquals(1, posts.size());

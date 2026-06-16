@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.stockbbs.mapper.AlertNotifyLogMapper">
+
+  <resultMap id="notifyLogMap" type="com.stockbbs.model.AlertNotifyLog">
+    <id property="id" column="id"/>
+    <result property="alertId" column="alert_id"/>
+    <result property="ruleCode" column="rule_code"/>
+    <result property="notifyChannel" column="notify_channel"/>
+    <result property="notifyStatus" column="notify_status"/>
+    <result property="notifyTarget" column="notify_target"/>
+    <result property="message" column="message"/>
+    <result property="errorMessage" column="error_message"/>
+    <result property="notifyTime" column="notify_time"/>
+    <result property="createTime" column="create_time"/>
+  </resultMap>
+
+  <select id="findRecent" resultMap="notifyLogMap">
+    SELECT * FROM alert_notify_log
+    ORDER BY notify_time DESC, id DESC
+    LIMIT #{limit}
+  </select>
+
+  <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+    INSERT INTO alert_notify_log (alert_id, rule_code, notify_channel, notify_status, notify_target, message, error_message, notify_time)
+    VALUES (#{alertId}, #{ruleCode}, #{notifyChannel}, #{notifyStatus}, #{notifyTarget}, #{message}, #{errorMessage}, #{notifyTime})
+  </insert>
+</mapper>

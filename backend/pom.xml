@@ -82,6 +82,19 @@
 			<artifactId>httpclient5</artifactId>
 		</dependency>
 
+                <!-- Spring Security Crypto (BCrypt) -->
+                <dependency>
+                        <groupId>org.springframework.security</groupId>
+                        <artifactId>spring-security-crypto</artifactId>
+                </dependency>
+
+
+		<!-- Spring Boot Actuator (监控端点) -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-actuator</artifactId>
+		</dependency>
+
 		<!-- Test -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>

@@ -25,6 +25,10 @@
     SELECT * FROM guba_comment WHERE stock_code = #{stockCode} ORDER BY collect_time DESC
   </select>
 
+  <select id="findPageByStockCode" resultMap="commentMap">
+    SELECT * FROM guba_comment WHERE stock_code = #{stockCode} ORDER BY collect_time DESC LIMIT #{limit} OFFSET #{offset}
+  </select>
+
   <select id="findRecentByStockCode" resultMap="commentMap">
     SELECT * FROM guba_comment
     WHERE stock_code = #{stockCode} AND collect_time >= #{since}

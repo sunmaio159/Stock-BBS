@@ -1,25 +1,30 @@
 <template>
-  <el-container class="app-shell">
+  <div v-if="route.path === '/login'">
+    <router-view />
+  </div>
+  <el-container v-else class="app-shell">
     <el-aside class="side" :width="isMobile ? '100%' : '240px'">
       <div class="brand-wrap">
         <div class="brand-badge">Stock BBS</div>
         <div class="brand">东方财富股吧监控看板</div>
         <div class="brand-subtitle">聚合监控、采集与情感分析</div>
+        <div class="user-box">
+          <div class="user-name">{{ currentUser.displayName || currentUser.username || '未登录' }}</div>
+          <div class="user-role">{{ currentUser.roleName || '-' }}</div>
+          <el-button size="small" text @click="handleLogout">退出</el-button>
+        </div>
       </div>
 
       <div v-if="isMobile" class="mobile-nav">
-        <router-link v-for="item in navItems" :key="item.path" :to="item.path" class="mobile-nav-item" :class="{ active: route.path === item.path }">
+        <router-link v-for="item in visibleNavItems" :key="item.path" :to="item.path" class="mobile-nav-item" :class="{ active: route.path === item.path }">
           {{ item.label }}
         </router-link>
       </div>
 
       <el-menu v-else :default-active="route.path" router mode="vertical" class="nav-menu">
-        <el-menu-item index="/dashboard"><el-icon><House /></el-icon><span>监控总览</span></el-menu-item>
-        <el-menu-item index="/profile"><el-icon><DataAnalysis /></el-icon><span>股票画像</span></el-menu-item>
-        <el-menu-item index="/board"><el-icon><Document /></el-icon><span>采集看板</span></el-menu-item>
-        <el-menu-item index="/sentiment"><el-icon><Histogram /></el-icon><span>情感分析</span></el-menu-item>
-        <el-menu-item index="/alerts"><el-icon><Bell /></el-icon><span>告警中心</span></el-menu-item>
-        <el-menu-item index="/settings"><el-icon><Setting /></el-icon><span>系统设置</span></el-menu-item>
+        <el-menu-item v-for="item in visibleNavItems" :key="item.path" :index="item.path">
+          <el-icon><component :is="item.icon" /></el-icon><span>{{ item.label }}</span>
+        </el-menu-item>
       </el-menu>
     </el-aside>
     <el-main class="main">
@@ -31,33 +36,65 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onBeforeUnmount, computed } from 'vue'
-import { useRoute } from 'vue-router'
-import { House, Document, Histogram, Setting, DataAnalysis, Bell } from '@element-plus/icons-vue'
+import { onMounted, onBeforeUnmount, computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { House, Document, Histogram, Setting, DataAnalysis, Bell, Grid, TrendCharts, Operation } from '@element-plus/icons-vue'
+import { getCurrentUser } from './api/auth'
+import { useUserStore } from './stores/user'
+import { useAppStore } from './stores/app'
 
 const route = useRoute()
+const router = useRouter()
+const userStore = useUserStore()
+const appStore = useAppStore()
+const currentUser = computed(() => userStore.user || { roleName: 'READONLY' })
 const navItems = [
-  { path: '/dashboard', label: '监控总览' },
-  { path: '/profile', label: '股票画像' },
-  { path: '/board', label: '采集看板' },
-  { path: '/sentiment', label: '情感分析' },
-  { path: '/alerts', label: '告警中心' },
-  { path: '/settings', label: '系统设置' }
+  { path: '/dashboard', label: '监控总览', icon: House },
+  { path: '/stocks', label: '股票池', icon: Grid },
+  { path: '/market', label: '行情总览', icon: TrendCharts },
+  { path: '/watchlist', label: '自选股监控', icon: TrendCharts },
+  { path: '/collect', label: '任务中心', icon: Operation },
+  { path: '/factors', label: '指标排行', icon: Histogram },
+  { path: '/quality', label: '数据质量', icon: Operation },
+  { path: '/foundation', label: '平台地基', roles: ['ADMIN'], icon: Operation },
+  { path: '/system', label: '系统运维', roles: ['ADMIN'], icon: Operation },
+  { path: '/screener', label: '选股器', icon: TrendCharts },
+  { path: '/research', label: '投研中心', icon: DataAnalysis },
+  { path: '/enhancement', label: '增强中心', icon: TrendCharts },
+  { path: '/agent', label: 'Agent 分析', roles: ['ADMIN', 'RESEARCHER'], icon: DataAnalysis },
+  { path: '/profile', label: '股票画像', icon: DataAnalysis },
+  { path: '/stock-analysis', label: '个股分析', icon: DataAnalysis },
+  { path: '/capital-flow', label: '资金流向', icon: TrendCharts },
+  { path: '/opportunities', label: '机会发现', icon: Histogram },
+  { path: '/datasource-health', label: '数据源健康', icon: Operation },
+  { path: '/cron-jobs', label: '定时任务', icon: Operation },
+  { path: '/board', label: '采集看板', icon: Document },
+  { path: '/sentiment', label: '情感分析', icon: Histogram },
+  { path: '/heatmap', label: '板块热力图', icon: Histogram },
+  { path: '/industry-chain', label: '产业链图谱', icon: TrendCharts },
+  { path: '/alerts', label: '告警中心', icon: Bell },
+  { path: '/settings', label: '系统设置', roles: ['ADMIN'], icon: Setting }
 ]
-const viewportWidth = ref(window.innerWidth)
-const updateViewport = () => {
-  viewportWidth.value = window.innerWidth
-}
+const visibleNavItems = computed(() =>
+  navItems.filter((item) => !item.roles || userStore.hasRole(...item.roles))
+)
+const isMobile = computed(() => appStore.isMobile)
 
-onMounted(() => {
-  window.addEventListener('resize', updateViewport)
+onMounted(async () => {
+  window.addEventListener('resize', appStore.updateViewport)
+  if (route.path !== '/login') {
+    await userStore.fetchUser()
+  }
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('resize', updateViewport)
+  window.removeEventListener('resize', appStore.updateViewport)
 })
 
-const isMobile = computed(() => viewportWidth.value <= 768)
+async function handleLogout() {
+  await userStore.logout()
+  await router.push('/login')
+}
 </script>
 
 <style>
@@ -128,6 +165,23 @@ body {
   color: rgba(255, 255, 255, 0.72);
   font-size: 13px;
   line-height: 1.6;
+}
+
+.user-box {
+  margin-top: 18px;
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.user-name {
+  font-weight: 700;
+}
+
+.user-role {
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 12px;
+  margin: 4px 0 6px;
 }
 
 .mobile-nav {

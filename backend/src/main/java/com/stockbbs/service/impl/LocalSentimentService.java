@@ -123,7 +123,7 @@ public class LocalSentimentService implements SentimentService {
       score += BASE_SCORE * multiplier * hit.polarity;
     }
 
-    return (int) Math.round(score);
+    return Math.round(score * 100.0) / 100.0;
   }
 
   private List<KeywordHit> findKeywords(String text, Pattern pattern, int polarity) {

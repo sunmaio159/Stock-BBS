@@ -29,6 +29,27 @@
         <el-button @click="reload" :loading="refreshing">刷新</el-button>
       </div>
 
+      <!-- 大盘指数 -->
+      <el-row :gutter="12" class="index-row">
+        <el-col :span="4" v-for="idx in marketIndices" :key="idx.code">
+          <div class="index-card" :class="idx.changePct > 0 ? 'up' : 'down'">
+            <span class="index-name">{{ idx.name }}</span>
+            <span class="index-price">{{ idx.price }}</span>
+            <span class="index-pct">{{ idx.changePct }}%</span>
+          </div>
+        </el-col>
+      </el-row>
+
+      <!-- 热点题材 -->
+      <el-card class="theme-card" shadow="hover" v-if="hotThemes.length">
+        <template #header><span class="card-title">🔥 热点题材 TOP10</span></template>
+        <div class="theme-scroll">
+          <el-tag v-for="t in hotThemes.slice(0,10)" :key="t.code" :type="t.changePct > 0 ? 'danger' : 'success'" size="small" class="theme-tag">
+            {{ t.name }} {{ t.changePct }}%
+          </el-tag>
+        </div>
+      </el-card>
+
       <el-row :gutter="16">
         <el-col
           :xs="24" :sm="12" :lg="8"
@@ -49,6 +70,14 @@
             </template>
 
             <div class="stat-grid">
+              <div class="stat-item">
+                <span class="stat-label">最新价</span>
+                <strong class="stat-value">{{ item.price ?? '-' }}</strong>
+              </div>
+              <div class="stat-item">
+                <span class="stat-label">涨跌幅</span>
+                <strong class="stat-value" :class="changeClass(item.changePct)">{{ formatPct(item.changePct) }}</strong>
+              </div>
               <div class="stat-item">
                 <span class="stat-label">帖子总数</span>
                 <strong class="stat-value">{{ item.total ?? 0 }}</strong>
@@ -103,10 +132,14 @@
 
 <script setup>
 import { computed, onMounted, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { getCollectLogs, getOverview, crawlPosts, getAllStockConfigs, getOverviewBatch } from '../api/board'
+import { getQuotes } from '../api/market'
+import { formatPct, changeClass } from '../utils/format'
+import { DEFAULT_STOCK_CODES } from '../constants'
+import request from '../utils/request'
 
-const fallbackCodes = ['600519', '000858', '601318']
+const fallbackCodes = DEFAULT_STOCK_CODES
 const overviews = ref([])
 const loading = ref(false)
 const refreshing = ref(false)
@@ -114,6 +147,8 @@ const crawlingCode = ref(null)
 const error = ref('')
 const logs = ref([])
 const logLoading = ref(false)
+const marketIndices = ref([])
+const hotThemes = ref([])
 
 const totalPosts = computed(() =>
   overviews.value.reduce((sum, item) => sum + (item.total || 0), 0)
@@ -132,8 +167,11 @@ async function loadAll(stockConfigs) {
       return null
     })
 
+    const quoteList = await getQuotes(codes).catch(() => [])
+    const quoteMap = Object.fromEntries((quoteList || []).map(item => [item.stockCode, item]))
+
     if (Array.isArray(results) && results.length) {
-      overviews.value = mergeOverviewWithConfigs(results, configMap, codes)
+      overviews.value = mergeOverviewWithConfigs(results, configMap, codes, quoteMap)
     } else {
       const fallback = await Promise.all(
         codes.map(code =>
@@ -143,7 +181,7 @@ async function loadAll(stockConfigs) {
           })
         )
       )
-      overviews.value = mergeOverviewWithConfigs(fallback, configMap, codes)
+      overviews.value = mergeOverviewWithConfigs(fallback, configMap, codes, quoteMap)
     }
   } catch (err) {
     error.value = err?.message || '加载监控总览失败'
@@ -164,15 +202,21 @@ async function getMonitorConfigs() {
   }
 }
 
-function mergeOverviewWithConfigs(results, configMap, codes) {
+function mergeOverviewWithConfigs(results, configMap, codes, quoteMap = {}) {
   const overviewMap = Object.fromEntries((results || []).map(item => [item.stockCode, item]))
   return codes.map(code => {
     const config = configMap[code]
     const overview = overviewMap[code] || createEmptyOverview(code, config)
+    const quote = quoteMap[code] || {}
     return {
       ...overview,
+      price: quote.price,
+      changePct: quote.changePct,
+      amount: quote.amount,
+      turnover: quote.turnover,
+      quoteTime: quote.quoteTime,
       stockCode: code,
-      stockName: overview.stockName || config?.stockName || code,
+      stockName: overview.stockName || quote.stockName || config?.stockName || code,
       gubaName: overview.gubaName || config?.gubaName || `${code}吧`,
     }
   })
@@ -200,17 +244,40 @@ async function loadLogs() {
   }
 }
 
+async function loadMarketData() {
+  try {
+    const [idxData, themeData] = await Promise.all([
+      request({ url: '/sector/market-index', method: 'get', cache: false }),
+      request({ url: '/sector/hot-themes', method: 'get', params: { limit: 10 }, cache: false })
+    ])
+    if (Array.isArray(idxData)) marketIndices.value = idxData
+    if (Array.isArray(themeData)) hotThemes.value = themeData
+  } catch {
+    // silent
+  }
+}
+
 async function reload() {
   refreshing.value = true
   try {
     await loadAll(await getMonitorConfigs())
     await loadLogs()
+    await loadMarketData()
   } finally {
     refreshing.value = false
   }
 }
 
 async function crawl(code) {
+  try {
+    await ElMessageBox.confirm(
+      `确认重新采集股票 ${code}？`,
+      '确认采集',
+      { confirmButtonText: '确认采集', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
+    return
+  }
   crawlingCode.value = code
   try {
     const result = await crawlPosts({ codes: [code] })
@@ -251,8 +318,9 @@ function formatLogTime(value) {
 }
 
 onMounted(async () => {
-  await loadAll(await getCodes())
+  await loadAll(await getMonitorConfigs())
   await loadLogs()
+  await loadMarketData()
 })
 </script>
 
@@ -290,4 +358,30 @@ onMounted(async () => {
   font-weight: 700;
   color: #0f172a;
 }
+.up {
+  color: #dc2626;
+}
+.down {
+  color: #16a34a;
+}
+
+/* 大盘指数 */
+.index-row { margin-bottom: 18px; }
+.index-card {
+  background: #f8fafc;
+  border-radius: 12px;
+  padding: 10px 8px;
+  text-align: center;
+  border-left: 4px solid #94a3b8;
+}
+.index-card.up { border-left-color: #dc2626; }
+.index-card.down { border-left-color: #16a34a; }
+.index-name { display: block; font-size: 12px; color: #666; margin-bottom: 4px; }
+.index-price { display: block; font-size: 16px; font-weight: 700; }
+.index-pct { display: block; font-size: 12px; margin-top: 2px; }
+
+/* 热点题材 */
+.theme-card { margin-bottom: 18px; border: none; border-radius: 20px; box-shadow: 0 18px 36px rgba(15,23,42,0.08); }
+.theme-scroll { display: flex; gap: 6px; flex-wrap: wrap; }
+.theme-tag { margin: 2px; font-size: 12px; }
 </style>

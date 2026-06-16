@@ -31,10 +31,28 @@
       </el-card>
 
       <el-row :gutter="16" class="stat-row">
+        <el-col v-for="item in quoteStats" :key="item.label" :xs="12" :md="6">
+          <el-card class="stat-card" shadow="hover">
+            <div class="stat-label">{{ item.label }}</div>
+            <div class="stat-value" :style="{ color: item.color }">{{ item.value }}</div>
+          </el-card>
+        </el-col>
+      </el-row>
+
+      <el-row :gutter="16" class="stat-row">
         <el-col v-for="stat in stats" :key="stat.label" :xs="12" :md="6">
           <el-card class="stat-card" shadow="hover">
             <div class="stat-label">{{ stat.label }}</div>
             <div class="stat-value" :style="{ color: stat.color }">{{ stat.value }}</div>
+          </el-card>
+        </el-col>
+      </el-row>
+
+      <el-row :gutter="16">
+        <el-col :xs="24">
+          <el-card class="chart-card" shadow="hover">
+            <template #header><span class="chart-title">日 K 收盘趋势</span></template>
+            <div ref="klineChartRef" class="chart-container"></div>
           </el-card>
         </el-col>
       </el-row>
@@ -91,11 +109,12 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import * as echarts from 'echarts'
+import echarts from '../utils/echarts'
 import { getMonitoredCodes } from '../api/board'
 import { getStockProfile } from '../api/platform'
+import { DEFAULT_STOCK_CODES } from '../constants'
 
-const fallbackCodes = ['600519', '000858', '601318']
+const fallbackCodes = DEFAULT_STOCK_CODES
 const monitoredCodes = ref([])
 const stockNames = reactive({})
 const selectedCode = ref('')
@@ -104,20 +123,34 @@ const loading = ref(false)
 const error = ref('')
 const sentimentChartRef = ref(null)
 const pieChartRef = ref(null)
+const klineChartRef = ref(null)
 let sentimentChart = null
 let pieChart = null
+let klineChart = null
+
+const quoteStats = computed(() => {
+  const quote = profile.value?.quote || {}
+  const changePct = Number(quote.changePct || 0)
+  return [
+    { label: '最新价', value: quote.price ?? '-', color: '#2563eb' },
+    { label: '涨跌幅', value: formatPct(quote.changePct), color: changePct > 0 ? '#dc2626' : changePct < 0 ? '#16a34a' : '#64748b' },
+    { label: '成交额', value: formatAmount(quote.amount), color: '#7c3aed' },
+    { label: '换手率', value: formatPct(quote.turnover), color: '#d97706' },
+  ]
+})
 
 const stats = computed(() => {
   const postStats = profile.value?.postStats || {}
   const sentiment = profile.value?.sentiment || {}
+  const factor = profile.value?.factor || {}
   return [
+    { label: '趋势分', value: formatNumber(factor.trendScore ?? 0), color: '#2563eb' },
+    { label: '热度分', value: formatNumber(factor.heatScore ?? 0), color: '#d97706' },
+    { label: '风险分', value: formatNumber(factor.riskScore ?? 0), color: '#dc2626' },
+    { label: '未处理告警', value: profile.value?.openAlertCount ?? 0, color: (profile.value?.openAlertCount ?? 0) > 0 ? '#dc2626' : '#64748b' },
     { label: '总帖子数', value: postStats.totalPosts ?? 0, color: '#2563eb' },
     { label: '24h 新帖', value: postStats.postCount24h ?? 0, color: '#16a34a' },
-    { label: '评论热度', value: postStats.listedCommentCount ?? 0, color: '#d97706' },
-    { label: '未处理告警', value: profile.value?.openAlertCount ?? 0, color: (profile.value?.openAlertCount ?? 0) > 0 ? '#dc2626' : '#64748b' },
     { label: '平均情绪', value: formatNumber(sentiment.avgScore ?? 0), color: (sentiment.avgScore ?? 0) >= 0 ? '#16a34a' : '#dc2626' },
-    { label: '负面样本', value: sentiment.negative ?? 0, color: '#dc2626' },
-    { label: '阅读总量', value: postStats.readCount ?? 0, color: '#7c3aed' },
     { label: '真实评论入库', value: postStats.storedComments ?? 0, color: '#0891b2' },
   ]
 })
@@ -132,6 +165,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('resize', resizeCharts)
   sentimentChart?.dispose()
   pieChart?.dispose()
+  klineChart?.dispose()
 })
 
 async function loadCodes() {
@@ -162,8 +196,29 @@ async function loadProfile() {
 }
 
 function renderCharts() {
+  renderKlineChart()
   renderSentimentChart()
   renderPieChart()
+}
+
+function renderKlineChart() {
+  if (!klineChartRef.value) return
+  if (!klineChart) klineChart = echarts.init(klineChartRef.value)
+  const data = [...(profile.value?.klineDays || [])].reverse()
+  klineChart.setOption({
+    tooltip: { trigger: 'axis' },
+    xAxis: { type: 'category', data: data.map(item => item.tradeDate) },
+    yAxis: { type: 'value', scale: true, name: '收盘价' },
+    series: [{
+      type: 'line',
+      smooth: true,
+      areaStyle: { opacity: 0.08 },
+      data: data.map(item => item.close),
+      itemStyle: { color: '#2563eb' },
+    }],
+    grid: { left: 52, right: 20, top: 24, bottom: 32 },
+  })
+  klineChart.resize()
 }
 
 function renderSentimentChart() {
@@ -202,10 +257,24 @@ function renderPieChart() {
 function resizeCharts() {
   sentimentChart?.resize()
   pieChart?.resize()
+  klineChart?.resize()
 }
 
 function formatNumber(value) {
   return Number(value || 0).toFixed(2).replace(/\.00$/, '')
+}
+
+function formatPct(value) {
+  if (value === null || value === undefined || value === '') return '-'
+  return `${Number(value).toFixed(2)}%`
+}
+
+function formatAmount(value) {
+  const number = Number(value || 0)
+  if (!number) return '-'
+  if (number >= 100000000) return `${(number / 100000000).toFixed(2)} 亿`
+  if (number >= 10000) return `${(number / 10000).toFixed(2)} 万`
+  return number.toFixed(0)
 }
 
 function severityType(severity) {

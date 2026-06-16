@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.stockbbs.mapper.MarketMapper">
+
+  <resultMap id="quoteMap" type="com.stockbbs.model.MarketQuoteRealtime">
+    <id property="id" column="id"/>
+    <result property="stockCode" column="stock_code"/>
+    <result property="stockName" column="stock_name"/>
+    <result property="price" column="price"/>
+    <result property="changeAmount" column="change_amount"/>
+    <result property="changePct" column="change_pct"/>
+    <result property="turnover" column="turnover"/>
+    <result property="volume" column="volume"/>
+    <result property="amount" column="amount"/>
+    <result property="quoteTime" column="quote_time"/>
+    <result property="sourceType" column="source_type"/>
+    <result property="createTime" column="create_time"/>
+  </resultMap>
+
+  <resultMap id="klineMap" type="com.stockbbs.model.MarketKlineDay">
+    <id property="id" column="id"/>
+    <result property="stockCode" column="stock_code"/>
+    <result property="tradeDate" column="trade_date"/>
+    <result property="open" column="open"/>
+    <result property="high" column="high"/>
+    <result property="low" column="low"/>
+    <result property="close" column="close"/>
+    <result property="volume" column="volume"/>
+    <result property="amount" column="amount"/>
+    <result property="createTime" column="create_time"/>
+    <result property="updateTime" column="update_time"/>
+  </resultMap>
+
+  <select id="findLatestQuote" resultMap="quoteMap">
+    SELECT * FROM market_quote_realtime
+    WHERE stock_code = #{stockCode}
+    ORDER BY quote_time DESC, id DESC
+    LIMIT 1
+  </select>
+
+  <select id="findLatestQuotes" resultMap="quoteMap">
+    SELECT q.*
+    FROM market_quote_realtime q
+    INNER JOIN (
+      SELECT stock_code, MAX(quote_time) AS quote_time
+      FROM market_quote_realtime
+      <if test="codes != null and codes.size() > 0">
+        WHERE stock_code IN
+        <foreach collection="codes" item="code" open="(" separator="," close=")">
+          #{code}
+        </foreach>
+      </if>
+      GROUP BY stock_code
+    ) latest ON latest.stock_code = q.stock_code AND latest.quote_time = q.quote_time
+    ORDER BY q.change_pct DESC, q.id DESC
+  </select>
+
+  <select id="findMarketOverview" resultType="map">
+    SELECT q.stock_code AS stockCode,
+           COALESCE(q.stock_name, sm.stock_name, q.stock_code) AS stockName,
+           q.price AS price,
+           q.change_amount AS changeAmount,
+           q.change_pct AS changePct,
+           q.turnover AS turnover,
+           q.volume AS volume,
+           q.amount AS amount,
+           q.quote_time AS quoteTime,
+           sm.industry AS industry
+    FROM market_quote_realtime q
+    INNER JOIN (
+      SELECT stock_code, MAX(quote_time) AS quote_time
+      FROM market_quote_realtime
+      GROUP BY stock_code
+    ) latest ON latest.stock_code = q.stock_code AND latest.quote_time = q.quote_time
+    LEFT JOIN stock_master sm ON sm.stock_code = q.stock_code
+    ORDER BY q.amount DESC, q.change_pct DESC
+    LIMIT #{limit}
+  </select>
+
+  <select id="findKlineDays" resultMap="klineMap">
+    SELECT * FROM market_kline_day
+    WHERE stock_code = #{stockCode}
+    ORDER BY trade_date DESC
+    LIMIT #{limit}
+  </select>
+
+  <insert id="insertQuote" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+    INSERT INTO market_quote_realtime (stock_code, stock_name, price, change_amount, change_pct,
+      turnover, volume, amount, quote_time, source_type)
+    VALUES (#{stockCode}, #{stockName}, #{price}, #{changeAmount}, #{changePct},
+      #{turnover}, #{volume}, #{amount}, #{quoteTime}, #{sourceType})
+    ON DUPLICATE KEY UPDATE
+      price = VALUES(price),
+      change_amount = VALUES(change_amount),
+      change_pct = VALUES(change_pct),
+      turnover = VALUES(turnover),
+      volume = VALUES(volume),
+      amount = VALUES(amount)
+  </insert>
+
+  <insert id="upsertKlineDay" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+    INSERT INTO market_kline_day (stock_code, trade_date, open, high, low, close, volume, amount)
+    VALUES (#{stockCode}, #{tradeDate}, #{open}, #{high}, #{low}, #{close}, #{volume}, #{amount})
+    ON DUPLICATE KEY UPDATE
+      open = VALUES(open),
+      high = VALUES(high),
+      low = VALUES(low),
+      close = VALUES(close),
+      volume = VALUES(volume),
+      amount = VALUES(amount)
+  </insert>
+
+  <delete id="deleteQuoteByStockCode">
+    DELETE FROM market_quote_realtime WHERE stock_code = #{stockCode}
+  </delete>
+
+  <delete id="deleteKlineByStockCode">
+    DELETE FROM market_kline_day WHERE stock_code = #{stockCode}
+  </delete>
+
+  <select id="findCodesWithKline" resultType="string">
+    SELECT DISTINCT stock_code FROM market_kline_day ORDER BY stock_code
+  </select>
+</mapper>

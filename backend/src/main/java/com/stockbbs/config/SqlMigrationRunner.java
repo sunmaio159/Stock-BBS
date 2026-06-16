@@ -5,14 +5,19 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.core.io.Resource;
+import org.springframework.core.io.ResourceLoader;
+import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
-import java.security.MessageDigest;
-import java.util.HexFormat;
 
+import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HexFormat;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -22,15 +27,17 @@ public class SqlMigrationRunner implements ApplicationRunner {
   private static final Logger log = LoggerFactory.getLogger(SqlMigrationRunner.class);
 
   private final JdbcTemplate jdbcTemplate;
+  private final ResourceLoader resourceLoader;
   private final boolean enabled;
-  private final String scriptPath;
+  private final String migrationLocation;
 
-  public SqlMigrationRunner(JdbcTemplate jdbcTemplate,
+  public SqlMigrationRunner(JdbcTemplate jdbcTemplate, ResourceLoader resourceLoader,
       @Value("${platform.sql-migration.enabled:true}") boolean enabled,
-      @Value("${platform.sql-migration.script:incremental-platform-v1.sql}") String scriptPath) {
+      @Value("${platform.sql-migration.location:classpath:db/migration}") String migrationLocation) {
     this.jdbcTemplate = jdbcTemplate;
+    this.resourceLoader = resourceLoader;
     this.enabled = enabled;
-    this.scriptPath = scriptPath;
+    this.migrationLocation = migrationLocation;
   }
 
   @Override
@@ -40,49 +47,115 @@ public class SqlMigrationRunner implements ApplicationRunner {
       return;
     }
 
-    Path path = resolveProjectRoot().resolve(scriptPath).normalize();
-    if (!Files.exists(path)) {
-      log.warn("[sql-migration] script not found: {}", path);
+    // 自动扫描 db/migration 目录下所有 V*.sql 文件，按版本号排序
+    Resource[] resources;
+    try {
+      PathMatchingResourcePatternResolver resolver = new PathMatchingResourcePatternResolver(resourceLoader);
+      resources = resolver.getResources(migrationLocation + "/V*.sql");
+    } catch (IOException e) {
+      log.warn("[sql-migration] 无法扫描迁移目录: {}", e.getMessage());
       return;
     }
 
-    String scriptName = path.getFileName().toString();
-    String sql = Files.readString(path, StandardCharsets.UTF_8);
+    if (resources.length == 0) {
+      log.info("[sql-migration] 未发现迁移脚本");
+      return;
+    }
+
+    // 按版本号排序：V1, V2, ..., V10, V11, ...
+    Arrays.sort(resources, Comparator.comparingInt(r -> extractVersion(r.getFilename())));
+
+    log.info("[sql-migration] 发现 {} 个迁移脚本", resources.length);
+
+    for (Resource resource : resources) {
+      String filename = resource.getFilename();
+      String classpathLocation = migrationLocation + "/" + filename;
+      executeScript(classpathLocation);
+    }
+  }
+
+  /**
+   * 从文件名提取版本号，如 V10__xxx.sql -> 10
+   */
+  private int extractVersion(String filename) {
+    try {
+      String versionPart = filename.substring(1, filename.indexOf("__"));
+      return Integer.parseInt(versionPart);
+    } catch (Exception e) {
+      return 0;
+    }
+  }
+
+  private void executeScript(String classpathLocation) throws Exception {
+    String resourceName = classpathLocation.replace("classpath:", "");
+    InputStream is = resourceLoader.getResource(classpathLocation).getInputStream();
+    String sql = readStream(is);
+    is.close();
+
+    String scriptName = resourceName;
     String checksum = sha256(sql);
 
     ensureMigrationLogTable();
     ensurePostSourceColumn();
-    Integer executed = jdbcTemplate.queryForObject(
+
+    // If the script already succeeded in a prior run, skip
+    Integer completed = jdbcTemplate.queryForObject(
         "SELECT COUNT(1) FROM schema_migration_log WHERE script_name = ? AND success = 1",
         Integer.class,
         scriptName);
-    if (executed != null && executed > 0) {
+    if (completed != null && completed > 0) {
       log.info("[sql-migration] skip already executed script={}", scriptName);
       return;
     }
 
     List<String> statements = splitStatements(sql);
+    // Clear prior failure so that ON DUPLICATE KEY UPDATE can insert a fresh record
+    jdbcTemplate.update("DELETE FROM schema_migration_log WHERE script_name = ? AND success = 0", scriptName);
     try {
       for (String statement : statements) {
         String trimmed = statement.trim();
         if (!trimmed.isBlank()) {
-          jdbcTemplate.execute(trimmed);
+          try {
+            jdbcTemplate.execute(trimmed);
+          } catch (Exception inner) {
+            if (containsMessage(inner, "Duplicate column name")
+                || containsMessage(inner, "Duplicate key name")) {
+              log.warn("[sql-migration] object already exists in script={}, statement ignored: {}",
+                  scriptName, trimmed.substring(0, Math.min(80, trimmed.length())));
+            } else {
+              throw inner;
+            }
+          }
         }
       }
       jdbcTemplate.update(
-          "INSERT INTO schema_migration_log (script_name, checksum, success, message) VALUES (?, ?, 1, ?)",
+          "INSERT INTO schema_migration_log (script_name, checksum, success, message) VALUES (?, ?, 1, ?) "
+          + "ON DUPLICATE KEY UPDATE checksum=VALUES(checksum), success=VALUES(success), message=VALUES(message), executed_at=CURRENT_TIMESTAMP",
           scriptName,
           checksum,
           "executed " + statements.size() + " statements");
       log.info("[sql-migration] executed script={} statements={}", scriptName, statements.size());
     } catch (Exception ex) {
+      String msg = ex.getMessage();
+      if (msg != null && msg.length() > 500) msg = msg.substring(0, 500);
       jdbcTemplate.update(
-          "INSERT INTO schema_migration_log (script_name, checksum, success, message) VALUES (?, ?, 0, ?)",
+          "INSERT INTO schema_migration_log (script_name, checksum, success, message) VALUES (?, ?, 0, ?) "
+          + "ON DUPLICATE KEY UPDATE checksum=VALUES(checksum), success=VALUES(success), message=VALUES(message), executed_at=CURRENT_TIMESTAMP",
           scriptName,
           checksum,
-          ex.getMessage() != null && ex.getMessage().length() > 500 ? ex.getMessage().substring(0, 500) : ex.getMessage());
+          msg);
       throw ex;
     }
+  }
+
+  private String readStream(InputStream is) throws IOException {
+    byte[] buffer = new byte[8192];
+    StringBuilder sb = new StringBuilder();
+    int n;
+    while ((n = is.read(buffer)) != -1) {
+      sb.append(new String(buffer, 0, n, StandardCharsets.UTF_8));
+    }
+    return sb.toString();
   }
 
   private void ensureMigrationLogTable() {
@@ -117,13 +190,6 @@ public class SqlMigrationRunner implements ApplicationRunner {
         ADD COLUMN `post_source` varchar(50) DEFAULT 'LATEST_POST' COMMENT '帖子来源维度：LATEST_POST/LATEST_REPLY' AFTER `is_top`
         """);
     log.info("[sql-migration] added missing column guba_post.post_source");
-  }
-
-  private Path resolveProjectRoot() {
-    Path workDir = Path.of(System.getProperty("user.dir", ".")).toAbsolutePath().normalize();
-    return "backend".equals(workDir.getFileName().toString()) && workDir.getParent() != null
-        ? workDir.getParent()
-        : workDir;
   }
 
   private String sha256(String value) throws Exception {
@@ -166,5 +232,14 @@ public class SqlMigrationRunner implements ApplicationRunner {
     if (!cleaned.isBlank()) {
       statements.add(cleaned);
     }
+  }
+
+  private boolean containsMessage(Throwable t, String needle) {
+    for (Throwable curr = t; curr != null; curr = curr.getCause()) {
+      if (curr.getMessage() != null && curr.getMessage().contains(needle)) {
+        return true;
+      }
+    }
+    return false;
   }
 }

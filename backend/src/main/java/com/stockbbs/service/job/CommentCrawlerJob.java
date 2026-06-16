@@ -1,6 +1,8 @@
 package com.stockbbs.service.job;
 
 import com.stockbbs.crawler.CookieManager;
+import com.stockbbs.mapper.CollectLogMapper;
+import com.stockbbs.model.CollectLog;
 import com.stockbbs.service.CommentService;
 import com.stockbbs.service.PostService;
 import org.slf4j.Logger;
@@ -8,6 +10,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -25,13 +28,16 @@ public class CommentCrawlerJob {
     private final CommentService commentService;
     private final PostService postService;
     private final CookieManager cookieManager;
+    private final CollectLogMapper collectLogMapper;
 
     public CommentCrawlerJob(CommentService commentService,
                              PostService postService,
-                             CookieManager cookieManager) {
+                             CookieManager cookieManager,
+                             CollectLogMapper collectLogMapper) {
         this.commentService = commentService;
         this.postService = postService;
         this.cookieManager = cookieManager;
+        this.collectLogMapper = collectLogMapper;
     }
 
     /**
@@ -56,14 +62,33 @@ public class CommentCrawlerJob {
             for (String code : codes) {
                 try {
                     Map<String, Object> result = commentService.crawlStockComments(code);
+                    int added = (int) result.getOrDefault("totalAdded", 0);
+                    int fetched = (int) result.getOrDefault("totalFetched", 0);
                     log.info("[comment-job] stock={} result={}", code, result);
+                    saveCollectLog(code, 1, "评论采集完成，抓取 " + fetched + " 条，新增 " + added + " 条", fetched);
                 } catch (Exception e) {
                     log.error("[comment-job] failed for stock={}", code, e);
+                    saveCollectLog(code, 0, "评论采集失败：" + e.getMessage(), 0);
                 }
             }
             log.info("[comment-job] run completed");
         } catch (Exception e) {
             log.error("[comment-job] run failed", e);
+        }
+    }
+
+    private void saveCollectLog(String stockCode, int status, String message, int commentCount) {
+        CollectLog logRecord = new CollectLog();
+        logRecord.setStockCode(stockCode);
+        logRecord.setCollectStatus(status);
+        logRecord.setCollectMessage(message);
+        logRecord.setPostCount(0);
+        logRecord.setCommentCount(commentCount);
+        logRecord.setCollectTime(LocalDateTime.now());
+        try {
+            collectLogMapper.insert(logRecord);
+        } catch (Exception ex) {
+            log.warn("[comment-job] failed to save collect log", ex);
         }
     }
 }

@@ -19,3 +19,15 @@ export function getAlerts(status = 'OPEN', limit = 50) {
 export function scanAlerts() {
   return request({ url: '/platform/alerts/scan', method: 'post' })
 }
+
+export function getAlertRules() {
+  return request({ url: '/platform/alerts/rules', method: 'get' })
+}
+
+export function updateAlertRule(id, rule) {
+  return request({ url: `/platform/alerts/rules/${id}`, method: 'put', data: rule })
+}
+
+export function toggleAlertRule(id, enabled) {
+  return request({ url: `/platform/alerts/rules/${id}/toggle`, method: 'post', data: { enabled } })
+}

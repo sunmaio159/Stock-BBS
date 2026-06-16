@@ -1,5 +1,7 @@
 package com.stockbbs.service;
 
+import com.stockbbs.model.AlertEvent;
+
 import java.util.List;
 import java.util.Map;
 
@@ -11,7 +13,10 @@ public interface PlatformAnalyticsService {
 
   List<Map<String, Object>> getCollectHealth(int limit);
 
-  List<?> getAlerts(String status, int limit);
+  List<AlertEvent> getAlerts(String status, int limit);
 
   Map<String, Object> scanAlerts();
+
+  /** 关闭告警 */
+  void closeAlert(Long alertId);
 }

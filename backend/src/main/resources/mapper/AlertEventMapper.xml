@@ -8,11 +8,15 @@
     <result property="stockCode" column="stock_code"/>
     <result property="stockName" column="stock_name"/>
     <result property="alertType" column="alert_type"/>
+    <result property="ruleId" column="rule_id"/>
+    <result property="ruleCode" column="rule_code"/>
     <result property="severity" column="severity"/>
     <result property="title" column="title"/>
     <result property="message" column="message"/>
+    <result property="metricCode" column="metric_code"/>
     <result property="metricValue" column="metric_value"/>
     <result property="thresholdValue" column="threshold_value"/>
+    <result property="metricUnit" column="metric_unit"/>
     <result property="status" column="status"/>
     <result property="triggerCount" column="trigger_count"/>
     <result property="firstTriggerTime" column="first_trigger_time"/>
@@ -56,22 +60,34 @@
   </select>
 
   <insert id="insert" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
-    INSERT INTO alert_event (stock_code, stock_name, alert_type, severity, title, message,
-    metric_value, threshold_value, status, trigger_count, first_trigger_time, last_trigger_time,
+    INSERT INTO alert_event (stock_code, stock_name, alert_type, rule_id, rule_code, severity, title, message,
+    metric_code, metric_value, threshold_value, metric_unit, status, trigger_count, first_trigger_time, last_trigger_time,
     create_time, update_time)
-    VALUES (#{stockCode}, #{stockName}, #{alertType}, #{severity}, #{title}, #{message},
-    #{metricValue}, #{thresholdValue}, #{status}, #{triggerCount}, #{firstTriggerTime}, #{lastTriggerTime},
+    VALUES (#{stockCode}, #{stockName}, #{alertType}, #{ruleId}, #{ruleCode}, #{severity}, #{title}, #{message},
+    #{metricCode}, #{metricValue}, #{thresholdValue}, #{metricUnit}, #{status}, #{triggerCount}, #{firstTriggerTime}, #{lastTriggerTime},
     #{createTime}, #{updateTime})
   </insert>
 
   <update id="bump">
     UPDATE alert_event
     SET trigger_count = trigger_count + 1,
+        rule_id = #{ruleId},
+        rule_code = #{ruleCode},
+        metric_code = #{metricCode},
         metric_value = #{metricValue},
         threshold_value = #{thresholdValue},
+        metric_unit = #{metricUnit},
         message = #{message},
         last_trigger_time = #{lastTriggerTime},
         update_time = #{updateTime}
+    WHERE id = #{id}
+  </update>
+
+  <update id="close">
+    UPDATE alert_event
+    SET status = 'CLOSED',
+        close_time = #{closeTime},
+        update_time = #{closeTime}
     WHERE id = #{id}
   </update>
 </mapper>

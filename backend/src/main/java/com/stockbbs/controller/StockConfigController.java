@@ -1,11 +1,10 @@
 package com.stockbbs.controller;
 
-import com.stockbbs.model.Comment;
+import com.stockbbs.model.ApiResponse;
 import com.stockbbs.model.CollectLog;
 import com.stockbbs.model.StockConfig;
 import com.stockbbs.mapper.CollectLogMapper;
 import com.stockbbs.mapper.StockConfigMapper;
-import com.stockbbs.service.CommentService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -27,42 +26,45 @@ public class StockConfigController {
   }
 
   @GetMapping("/stocks")
-  public ResponseEntity<List<StockConfig>> getMonitoredStocks(
+  public ResponseEntity<ApiResponse<List<StockConfig>>> getMonitoredStocks(
       @RequestParam(required = false, defaultValue = "1") Integer isMonitor) {
-    return ResponseEntity.ok(stockConfigMapper.findByIsMonitor(isMonitor));
+    return ResponseEntity.ok(ApiResponse.success(stockConfigMapper.findByIsMonitor(isMonitor)));
   }
 
   @GetMapping("/stocks/codes")
-  public ResponseEntity<Map<String, String>> getMonitoredCodeNameMap() {
+  public ResponseEntity<ApiResponse<Map<String, String>>> getMonitoredCodeNameMap() {
     List<StockConfig> configs = stockConfigMapper.findByIsMonitor(1);
     Map<String, String> map = configs.stream()
         .collect(Collectors.toMap(StockConfig::getStockCode, StockConfig::getStockName));
-    return ResponseEntity.ok(map);
+    return ResponseEntity.ok(ApiResponse.success(map));
   }
 
   @PutMapping("/stocks")
   @Transactional
-  public ResponseEntity<?> updateStockConfig(@RequestBody StockConfig updated) {
+  public ResponseEntity<ApiResponse<StockConfig>> updateStockConfig(@RequestBody StockConfig updated) {
     if (updated.getStockCode() == null || updated.getStockCode().isBlank()) {
-      return ResponseEntity.badRequest().body(Map.of("error", "stockCode is required"));
+      return ResponseEntity.badRequest().body(ApiResponse.badRequest("stockCode is required"));
     }
     StockConfig existing = stockConfigMapper.findByStockCode(updated.getStockCode());
     if (existing == null) {
-      return ResponseEntity.notFound().build();
+      return ResponseEntity.status(404).body(ApiResponse.notFound("股票配置不存在：" + updated.getStockCode()));
     }
     if (updated.getStockName() != null) existing.setStockName(updated.getStockName());
     if (updated.getGubaName() != null) existing.setGubaName(updated.getGubaName());
     if (updated.getIsMonitor() != null) existing.setIsMonitor(updated.getIsMonitor());
     if (updated.getCollectInterval() != null) existing.setCollectInterval(updated.getCollectInterval());
     stockConfigMapper.update(existing);
-    return ResponseEntity.ok(existing);
+    return ResponseEntity.ok(ApiResponse.success(existing));
   }
 
   @PostMapping("/stocks")
   @Transactional
-  public ResponseEntity<?> addStockConfigs(@RequestBody List<StockConfig> configs) {
+  public ResponseEntity<ApiResponse<Map<String, Object>>> addStockConfigs(@RequestBody List<StockConfig> configs) {
     if (configs == null || configs.isEmpty()) {
-      return ResponseEntity.ok(Map.of("saved", 0, "configs", List.of()));
+      return ResponseEntity.ok(ApiResponse.success(Map.of("saved", 0, "configs", List.of())));
+    }
+    if (configs.size() > 200) {
+      return ResponseEntity.badRequest().body(ApiResponse.badRequest("单次最多添加 200 个股票配置"));
     }
 
     Map<String, StockConfig> uniqueMap = new LinkedHashMap<>();
@@ -96,23 +98,23 @@ public class StockConfigController {
 
     List<StockConfig> allSaved = new ArrayList<>(updatedList);
     allSaved.addAll(toInsert);
-    return ResponseEntity.ok(Map.of("saved", allSaved.size(), "configs", allSaved));
+    return ResponseEntity.ok(ApiResponse.success(Map.of("saved", allSaved.size(), "configs", allSaved)));
   }
 
   @DeleteMapping("/stocks/{code}")
   @Transactional
-  public ResponseEntity<?> deleteStockConfig(@PathVariable String code) {
+  public ResponseEntity<ApiResponse<Map<String, Object>>> deleteStockConfig(@PathVariable String code) {
     StockConfig config = stockConfigMapper.findByStockCode(code);
     if (config == null) {
-      return ResponseEntity.notFound().build();
+      return ResponseEntity.status(404).body(ApiResponse.notFound("股票配置不存在：" + code));
     }
     stockConfigMapper.deleteByStockCode(code);
-    return ResponseEntity.ok(Map.of("deleted", code));
+    return ResponseEntity.ok(ApiResponse.success(Map.of("deleted", code)));
   }
 
   @GetMapping("/collect-logs")
-  public ResponseEntity<List<CollectLog>> getCollectLogs(
+  public ResponseEntity<ApiResponse<List<CollectLog>>> getCollectLogs(
       @RequestParam(defaultValue = "10") Integer limit) {
-    return ResponseEntity.ok(collectLogMapper.findTop10ByOrderByCollectTimeDesc());
+    return ResponseEntity.ok(ApiResponse.success(collectLogMapper.findTop10ByOrderByCollectTimeDesc()));
   }
 }

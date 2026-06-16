@@ -23,4 +23,7 @@ public interface AlertEventMapper {
   int insert(AlertEvent alertEvent);
 
   int bump(AlertEvent alertEvent);
+
+  /** 关闭告警（设为 CLOSED 状态） */
+  int close(@Param("id") Long id, @Param("closeTime") LocalDateTime closeTime);
 }

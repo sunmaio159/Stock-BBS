@@ -28,6 +28,40 @@
     <el-card class="table-card" shadow="hover">
       <template #header>
         <div class="card-header">
+          <span class="chart-title">告警规则</span>
+          <span class="muted">启停规则并调整阈值</span>
+        </div>
+      </template>
+      <el-table v-loading="rulesLoading" :data="rules" empty-text="暂无规则，请先执行数据库迁移">
+        <el-table-column label="启用" width="80">
+          <template #default="{ row }">
+            <el-switch :model-value="row.enabled === 1" @change="value => handleToggle(row, value)" />
+          </template>
+        </el-table-column>
+        <el-table-column prop="ruleName" label="规则" min-width="160" />
+        <el-table-column prop="severity" label="级别" width="110">
+          <template #default="{ row }"><el-tag :type="severityType(row.severity)">{{ row.severity }}</el-tag></template>
+        </el-table-column>
+        <el-table-column label="条件" min-width="260">
+          <template #default="{ row }">
+            <div class="condition-list">
+              <span v-for="condition in row.conditions" :key="condition.id" class="condition-item">
+                {{ metricLabel(condition.metricCode) }} {{ condition.operator }}
+                <el-input-number v-model="condition.thresholdValue" :step="condition.unit === 'ratio' ? 0.1 : 1" :precision="condition.unit === 'ratio' ? 2 : 0" size="small" controls-position="right" />
+              </span>
+            </div>
+          </template>
+        </el-table-column>
+        <el-table-column prop="description" label="说明" min-width="220" show-overflow-tooltip />
+        <el-table-column label="操作" width="100">
+          <template #default="{ row }"><el-button type="primary" link @click="saveRule(row)">保存</el-button></template>
+        </el-table-column>
+      </el-table>
+    </el-card>
+
+    <el-card class="table-card" shadow="hover">
+      <template #header>
+        <div class="card-header">
           <span class="chart-title">告警列表</span>
           <span class="muted">{{ alerts.length }} 条</span>
         </div>
@@ -45,6 +79,18 @@
           </template>
         </el-table-column>
         <el-table-column prop="title" label="标题" min-width="180" />
+        <el-table-column label="规则" min-width="170">
+          <template #default="{ row }">
+            <div>{{ row.ruleCode || row.alertType }}</div>
+            <div class="muted">{{ row.alertType }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column label="指标" min-width="180">
+          <template #default="{ row }">
+            <div>{{ metricLabel(row.metricCode) }}</div>
+            <div class="muted">{{ formatMetric(row.metricValue, row.metricUnit) }} / {{ formatMetric(row.thresholdValue, row.metricUnit) }}</div>
+          </template>
+        </el-table-column>
         <el-table-column prop="message" label="说明" min-width="320" show-overflow-tooltip />
         <el-table-column prop="triggerCount" label="次数" width="80" align="center" />
         <el-table-column prop="lastTriggerTime" label="最近触发" width="180" />
@@ -68,12 +114,14 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
-import { getAlerts, getCollectHealth, scanAlerts } from '../api/platform'
+import { getAlertRules, getAlerts, getCollectHealth, scanAlerts, toggleAlertRule, updateAlertRule } from '../api/platform'
 
 const alerts = ref([])
 const collectHealth = ref([])
+const rules = ref([])
 const status = ref('OPEN')
 const loading = ref(false)
+const rulesLoading = ref(false)
 const scanning = ref(false)
 
 const summary = computed(() => {
@@ -91,7 +139,7 @@ const summary = computed(() => {
 onMounted(loadAll)
 
 async function loadAll() {
-  await Promise.all([loadAlerts(), loadCollectHealth()])
+  await Promise.all([loadAlerts(), loadCollectHealth(), loadRules()])
 }
 
 async function loadAlerts() {
@@ -113,6 +161,29 @@ async function loadCollectHealth() {
   }
 }
 
+async function loadRules() {
+  rulesLoading.value = true
+  try {
+    rules.value = await getAlertRules()
+  } catch (error) {
+    ElMessage.error(error?.response?.data?.message || error?.message || '加载告警规则失败')
+  } finally {
+    rulesLoading.value = false
+  }
+}
+
+async function handleToggle(rule, enabled) {
+  const updated = await toggleAlertRule(rule.id, enabled)
+  Object.assign(rule, updated)
+  ElMessage.success(enabled ? '规则已启用' : '规则已停用')
+}
+
+async function saveRule(rule) {
+  const updated = await updateAlertRule(rule.id, rule)
+  Object.assign(rule, updated)
+  ElMessage.success('规则已保存')
+}
+
 async function handleScan() {
   scanning.value = true
   try {
@@ -130,6 +201,24 @@ function severityType(severity) {
   if (severity === 'CRITICAL') return 'danger'
   if (severity === 'WARN') return 'warning'
   return 'info'
+}
+
+function metricLabel(metricCode) {
+  const labels = {
+    negative_ratio: '负面占比',
+    post_spike_ratio: '帖子放大倍数',
+    comment_spike_ratio: '评论放大倍数',
+    failed_runs: '失败次数',
+  }
+  return labels[metricCode] || metricCode || '-'
+}
+
+function formatMetric(value, unit) {
+  if (value === null || value === undefined || value === '') return '-'
+  const number = Number(value)
+  if (unit === 'ratio') return number.toFixed(2)
+  if (unit === 'count') return number.toFixed(0)
+  return Number.isFinite(number) ? number.toFixed(2).replace(/\.00$/, '') : String(value)
 }
 </script>
 
@@ -219,6 +308,23 @@ function severityType(severity) {
 .muted {
   color: #94a3b8;
   font-size: 12px;
+}
+
+.condition-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.condition-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: #475569;
+}
+
+.condition-item .el-input-number {
+  width: 120px;
 }
 
 @media (max-width: 768px) {

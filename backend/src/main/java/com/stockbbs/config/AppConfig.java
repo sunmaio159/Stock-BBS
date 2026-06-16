@@ -12,8 +12,11 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.client.HttpComponentsClientHttpRequestFactory;
 import org.springframework.scheduling.annotation.EnableAsync;
+import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
+import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
 import java.util.concurrent.Executor;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -25,6 +28,7 @@ import io.swagger.v3.oas.annotations.security.SecurityScheme;
 
 @Configuration
 @EnableAsync
+@EnableScheduling
 @OpenAPIDefinition(
         info = @Info(
                 title = "Stock-BBS API",
@@ -36,9 +40,16 @@ import io.swagger.v3.oas.annotations.security.SecurityScheme;
         name = "bearerAuth",
         type = SecuritySchemeType.HTTP,
         scheme = "bearer",
-        bearerFormat = "JWT"
+        bearerFormat = "Token",
+        description = "Session-based access token. Use /api/auth/login to obtain."
 )
-public class AppConfig {
+public class AppConfig implements WebMvcConfigurer {
+
+    private final LocalAuthInterceptor localAuthInterceptor;
+
+    public AppConfig(LocalAuthInterceptor localAuthInterceptor) {
+        this.localAuthInterceptor = localAuthInterceptor;
+    }
 
     private static final Logger log = LoggerFactory.getLogger(AppConfig.class);
 
@@ -48,7 +59,6 @@ public class AppConfig {
     @Value("${crawl.max-concurrent:3}")
     private int maxConcurrent;
 
-    // HTTP client tuning
     @Value("${http.pool.max-total:50}")
     private int httpPoolMaxTotal;
     @Value("${http.pool.max-per-route:10}")
@@ -59,6 +69,11 @@ public class AppConfig {
     private int connectTimeoutMs;
     @Value("${http.read-timeout-ms:20000}")
     private int readTimeoutMs;
+
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        registry.addInterceptor(localAuthInterceptor);
+    }
 
     @Bean
     public CrawlRateLimiter crawlRateLimiter() {
@@ -83,7 +98,6 @@ public class AppConfig {
 
     @Bean
     public RestTemplate restTemplate() {
-        // Apache HttpClient5 连接池 (支持 max-total / max-per-route / idle)
         ConnectionConfig connConfig = ConnectionConfig.custom()
                 .setConnectTimeout(Timeout.ofMilliseconds(connectTimeoutMs))
                 .setSocketTimeout(Timeout.ofMilliseconds(readTimeoutMs))

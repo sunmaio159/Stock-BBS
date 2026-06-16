@@ -24,13 +24,16 @@ public class CommentServiceImpl implements CommentService {
   private final PostMapper postMapper;
   private final CommentCrawler commentCrawler;
   private final CookieManager cookieManager;
+  private final CommentCrawlService commentCrawlService;
 
   public CommentServiceImpl(CommentMapper commentMapper, PostMapper postMapper,
-      CommentCrawler commentCrawler, CookieManager cookieManager) {
+      CommentCrawler commentCrawler, CookieManager cookieManager,
+      CommentCrawlService commentCrawlService) {
     this.commentMapper = commentMapper;
     this.postMapper = postMapper;
     this.commentCrawler = commentCrawler;
     this.cookieManager = cookieManager;
+    this.commentCrawlService = commentCrawlService;
   }
 
   @Override
@@ -40,7 +43,10 @@ public class CommentServiceImpl implements CommentService {
 
   @Override
   public List<Comment> getPageByStockCode(String stockCode, int page, int size) {
-    return commentMapper.findByStockCodeOrderByCollectTimeDesc(stockCode);
+    if (size <= 0 || size > 100) size = 20;
+    if (page < 0) page = 0;
+    int offset = page * size;
+    return commentMapper.findPageByStockCode(stockCode, offset, size);
   }
 
   public List<Comment> getRecentComments(String stockCode, int limit) {
@@ -61,7 +67,7 @@ public class CommentServiceImpl implements CommentService {
     result.put("stockCode", stockCode);
 
     if (!cookieManager.isCookieValid()) {
-      result.put("error", "Cookie invalid, refreshing...");
+      log.warn("[comment] Cookie invalid, attempting refresh...");
       cookieManager.refreshCookie();
       if (!cookieManager.isCookieValid()) {
         result.put("error", "未找到有效东方财富 Cookie，请将浏览器 Cookie 写入项目根目录 guba_cookie.txt 后重试");
@@ -134,15 +140,21 @@ public class CommentServiceImpl implements CommentService {
     int totalFetched = 0, totalAdded = 0;
     for (Post post : posts) {
       if (post.getFid() == null || post.getFid().isBlank()) continue;
-      Map<String, Object> r = crawlComments(stockCode, post.getFid());
-      totalFetched += (int) r.getOrDefault("fetched", 0);
-      totalAdded += (int) r.getOrDefault("added", 0);
+      // Each post crawl runs in its own transaction via CommentCrawlService
+      Map<String, Object> r = commentCrawlService.crawlSingle(stockCode, post.getFid());
+      totalFetched += intValue(r.get("fetched"));
+      totalAdded += intValue(r.get("added"));
     }
 
     result.put("postsCrawled", posts.size());
     result.put("totalFetched", totalFetched);
     result.put("totalAdded", totalAdded);
     return result;
+  }
+
+  private int intValue(Object value) {
+    if (value instanceof Number n) return n.intValue();
+    return 0;
   }
 
   @Override

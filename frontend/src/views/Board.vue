@@ -198,10 +198,15 @@
 
 <script setup>
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { crawlPostComments, crawlPosts, getMonitoredCodes, getPostComments, getPostList } from '../api/board'
+import { formatTime } from '../utils/format'
+import { DEFAULT_STOCK_CODES } from '../constants'
+import { useAppStore } from '../stores/app'
 
-const fallbackCodes = ['600519', '000858', '601318']
+const appStore = useAppStore()
+const isMobile = computed(() => appStore.isMobile)
+const fallbackCodes = DEFAULT_STOCK_CODES
 const query = reactive({ code: '', keyword: '', page: 0, commentPage: 0, size: 10 })
 const tableData = ref([])
 const total = ref(0)
@@ -217,13 +222,7 @@ const comments = ref([])
 const commentLoading = ref(false)
 const commentCrawling = ref(false)
 const commentSummary = ref(null)
-const viewportWidth = ref(window.innerWidth)
-
-const updateViewport = () => {
-  viewportWidth.value = window.innerWidth
-}
-
-const isMobile = computed(() => viewportWidth.value <= 768)
+// viewportWidth 和 isMobile 已由 useAppStore 提供
 const currentStockLabel = computed(() => formatStockLabel(query.code))
 const currentPage = computed(() => (activeContentTab.value === 'posts' ? query.page : query.commentPage) + 1)
 const stockOptions = computed(() => monitoredCodes.value.map(code => ({
@@ -237,13 +236,13 @@ const dimensionSummary = computed(() => {
 })
 
 onMounted(async () => {
-  window.addEventListener('resize', updateViewport)
+  window.addEventListener('resize', appStore.updateViewport)
   await initMonitoredCodes()
   await load()
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('resize', updateViewport)
+  window.removeEventListener('resize', appStore.updateViewport)
 })
 
 async function initMonitoredCodes() {
@@ -300,6 +299,16 @@ function handleContentTabChange() {
 async function handleCrawl() {
   if (!query.code) {
     ElMessage.warning('请先输入股票代码')
+    return
+  }
+
+  try {
+    await ElMessageBox.confirm(
+      `确认采集股票 ${formatStockLabel(query.code)} 的帖子？`,
+      '确认采集',
+      { confirmButtonText: '确认采集', cancelButtonText: '取消', type: 'warning' }
+    )
+  } catch {
     return
   }
 
@@ -380,13 +389,6 @@ function formatStockLabel(code) {
   if (!code) return '未填写'
   const name = stockNames[code]
   return name && name !== code ? `${name}（${code}）` : code
-}
-
-function formatTime(value) {
-  if (!value) {
-    return '刚刚'
-  }
-  return value.replace('T', ' ')
 }
 </script>
 

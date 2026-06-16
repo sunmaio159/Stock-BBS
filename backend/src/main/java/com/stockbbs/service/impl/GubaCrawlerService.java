@@ -144,7 +144,12 @@ public class GubaCrawlerService implements CrawlerService {
                 }, crawlExecutor))
                 .toList();
 
-        CompletableFuture.allOf(detailFutures.toArray(new CompletableFuture[0])).join();
+        CompletableFuture.allOf(detailFutures.toArray(new CompletableFuture[0]))
+            .exceptionally(ex -> {
+                log.warn("[crawl] detail fetch partial failure: {}", ex.getMessage());
+                return null;
+            })
+            .join();
 
         log.info("[crawl] stockCode={} done posts={} details={}", stockCode, posts.size(), detailFutures.size());
         return posts;
@@ -309,12 +314,13 @@ public class GubaCrawlerService implements CrawlerService {
     }
 
     private List<JsonNode> extractListItems(JsonNode root, String stockCode, String source) {
-        JsonNode ret = root.path("re");
+        // Try "ret" first (standard API response field), fallback to "re" for legacy compatibility
+        JsonNode ret = root.path("ret");
         if (ret.isMissingNode() || !ret.isArray()) {
-            ret = root.path("ret");
+            ret = root.path("re");
         }
         if (ret.isMissingNode() || !ret.isArray() || ret.isEmpty()) {
-            log.warn("[crawl-{}] stockCode={} re/ret empty/missing", source, stockCode);
+            log.warn("[crawl-{}] stockCode={} ret/re empty/missing", source, stockCode);
             return Collections.emptyList();
         }
 

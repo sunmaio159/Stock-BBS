@@ -118,10 +118,11 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getSentimentHistory, getMonitoredCodes } from '../api/board'
-import * as echarts from 'echarts'
+import echarts from '../utils/echarts'
 import { debounce } from 'lodash-es'
+import { DEFAULT_STOCK_CODES } from '../constants'
 
-const fallbackCodes = ['600519', '000858', '601318']
+const fallbackCodes = DEFAULT_STOCK_CODES
 const monitoredCodes = ref([])
 const stockNames = reactive({})
 const currentCode = ref('')

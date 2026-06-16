@@ -15,6 +15,9 @@ public interface CommentMapper {
 
   List<Comment> findByStockCodeOrderByCollectTimeDesc(@Param("stockCode") String stockCode);
 
+  List<Comment> findPageByStockCode(@Param("stockCode") String stockCode,
+      @Param("offset") int offset, @Param("limit") int limit);
+
   List<Comment> findRecentByStockCode(@Param("stockCode") String stockCode,
       @Param("since") LocalDateTime since);
 

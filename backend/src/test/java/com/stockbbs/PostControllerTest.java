@@ -43,12 +43,12 @@ class PostControllerTest {
 void list_defaultParams_shouldUseDefaults() {
     Map<String, Object> mockPage = Map.of("totalElements", 0L, "content", List.of());
     // Spring @RequestParam defaultValue 在直接调用方法时不会生效，用 null 模拟未传参
-    when(postService.getPosts(isNull(), isNull(), anyInt(), anyInt())).thenReturn(mockPage);
+    when(postService.getPosts(isNull(), isNull(), isNull(), anyInt(), anyInt())).thenReturn(mockPage);
 
-    ResponseEntity<Map<String, Object>> response = controller.list(null, null, null, null);
+    ResponseEntity<Map<String, Object>> response = controller.list(null, null, null, null, null);
 
     assertEquals(200, response.getStatusCodeValue());
-    verify(postService).getPosts(isNull(), isNull(), eq(0), eq(10));
+    verify(postService).getPosts(isNull(), isNull(), isNull(), eq(0), eq(10));
 }
 
   @Test
@@ -56,12 +56,12 @@ void list_defaultParams_shouldUseDefaults() {
     String code = "000858";
     String keyword = "利好";
     Map<String, Object> mockPage = Map.of("totalElements", 0L, "content", List.of());
-    when(postService.getPosts(eq(code), eq(keyword), eq(1), eq(5))).thenReturn(mockPage);
+    when(postService.getPosts(eq(code), eq(keyword), eq("LATEST_REPLY"), eq(1), eq(5))).thenReturn(mockPage);
 
-    ResponseEntity<Map<String, Object>> response = controller.list(code, keyword, 1, 5);
+    ResponseEntity<Map<String, Object>> response = controller.list(code, keyword, "LATEST_REPLY", 1, 5);
 
     assertEquals(200, response.getStatusCodeValue());
-    verify(postService).getPosts(eq(code), eq(keyword), eq(1), eq(5));
+    verify(postService).getPosts(eq(code), eq(keyword), eq("LATEST_REPLY"), eq(1), eq(5));
   }
 
   @Test

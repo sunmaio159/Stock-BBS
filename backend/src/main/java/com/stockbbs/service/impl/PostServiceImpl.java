@@ -63,7 +63,7 @@ public class PostServiceImpl implements PostService {
   }
 
   @Override
-  @CacheEvict(value = {"overview"}, allEntries = true, beforeInvocation = true)
+  @CacheEvict(value = {"overview"}, allEntries = true)
   @Transactional
   public Map<String, Object> refreshPosts(List<String> stockCodes) throws Exception {
     List<String> requestedCodes = stockCodes == null ? List.of() : stockCodes.stream()
@@ -188,10 +188,18 @@ public class PostServiceImpl implements PostService {
   @Cacheable(value = "overview", key = "#stockCode")
   public Map<String, Object> getOverview(String stockCode) {
     StockConfig config = stockConfigMapper.findByStockCode(stockCode);
-    String stockName = config != null && config.getStockName() != null && !config.getStockName().isBlank()
-        ? config.getStockName() : stockCode;
-    String gubaName = config != null && config.getGubaName() != null && !config.getGubaName().isBlank()
-        ? config.getGubaName() : stockName + "吧";
+    if (config == null) {
+      return Map.of(
+          "stockCode", stockCode,
+          "stockName", stockCode,
+          "gubaName", stockCode + "吧",
+          "total", 0L,
+          "latestPostTime", "无",
+          "sentimentSummary", "无数据"
+      );
+    }
+    String stockName = config.getDisplayName();
+    String gubaName = config.getDisplayGubaName();
     List<Post> recent = postMapper.findTop5ByStockCodeAndPublishTimeNotNullOrderByPublishTimeDesc(stockCode);
     if (recent.isEmpty()) {
       return Map.of(
@@ -206,7 +214,12 @@ public class PostServiceImpl implements PostService {
 
     long total = postMapper.countByStockCode(stockCode);
     String time = recent.get(0).getPublishTime().toLocalDate().toString();
-    double sentimentScore = recent.stream().mapToDouble(this::sentimentScore).sum();
+
+    // 批量查询情感分数
+    Map<Long, Double> scoreMap = getBatchSentimentScores(recent, Sentiment.Source.CONTENT.name());
+    double sentimentScore = recent.stream()
+        .mapToDouble(p -> scoreMap.getOrDefault(p.getId(), 0.0))
+        .sum();
 
     Map<String, Object> result = new LinkedHashMap<>();
     result.put("stockCode", stockCode);
@@ -230,35 +243,27 @@ public class PostServiceImpl implements PostService {
     for (Map<String, Object> row : rows) {
       String code = (String) row.get("stockCode");
       StockConfig config = configByCode.get(code);
-      String stockName = config != null && config.getStockName() != null && !config.getStockName().isBlank()
-          ? config.getStockName() : code;
-      String gubaName = config != null && config.getGubaName() != null && !config.getGubaName().isBlank()
-          ? config.getGubaName() : stockName + "吧";
       long total = ((Number) row.get("total")).longValue();
       String latestPostTime = row.get("latestPostTime") != null ? row.get("latestPostTime").toString() : "无";
       double sentimentScore = row.get("sentimentScore") != null ? ((Number) row.get("sentimentScore")).doubleValue() : 0.0;
 
       Map<String, Object> entry = new LinkedHashMap<>();
       entry.put("stockCode", code);
-      entry.put("stockName", stockName);
-      entry.put("gubaName", gubaName);
+      entry.put("stockName", config != null ? config.getDisplayName() : code);
+      entry.put("gubaName", config != null ? config.getDisplayGubaName() : (code + "吧"));
       entry.put("total", total);
       entry.put("latestPostTime", latestPostTime);
-      entry.put("sentimentSummary", String.format("最近5贴情感指数%.2f", sentimentScore));
+      entry.put("sentimentSummary", String.format("情感指数%.2f", sentimentScore));
       result.add(entry);
     }
     Set<String> foundCodes = result.stream().map(m -> (String) m.get("stockCode")).collect(Collectors.toSet());
     for (String code : stockCodes) {
       if (!foundCodes.contains(code)) {
         StockConfig config = configByCode.get(code);
-        String stockName = config != null && config.getStockName() != null && !config.getStockName().isBlank()
-            ? config.getStockName() : code;
-        String gubaName = config != null && config.getGubaName() != null && !config.getGubaName().isBlank()
-            ? config.getGubaName() : stockName + "吧";
         Map<String, Object> entry = new LinkedHashMap<>();
         entry.put("stockCode", code);
-        entry.put("stockName", stockName);
-        entry.put("gubaName", gubaName);
+        entry.put("stockName", config != null ? config.getDisplayName() : code);
+        entry.put("gubaName", config != null ? config.getDisplayGubaName() : (code + "吧"));
         entry.put("total", 0L);
         entry.put("latestPostTime", "无");
         entry.put("sentimentSummary", "无数据");
@@ -276,7 +281,7 @@ public class PostServiceImpl implements PostService {
   }
 
   @Override
-  @Transactional
+  @Transactional(readOnly = true)
   public List<String> getDueMonitorCodes() {
     LocalDateTime now = LocalDateTime.now();
     List<StockConfig> configs = stockConfigMapper.findByIsMonitor(1);
@@ -364,12 +369,10 @@ public class PostServiceImpl implements PostService {
     for (Post post : posts) {
       StockConfig config = configByCode.get(post.getStockCode());
       if (post.getStockName() == null || post.getStockName().isBlank()) {
-        post.setStockName(config != null && config.getStockName() != null && !config.getStockName().isBlank()
-            ? config.getStockName() : post.getStockCode());
+        post.setStockName(config != null ? config.getDisplayName() : post.getStockCode());
       }
       if (post.getGubaName() == null || post.getGubaName().isBlank()) {
-        post.setGubaName(config != null && config.getGubaName() != null && !config.getGubaName().isBlank()
-            ? config.getGubaName() : post.getStockName() + "吧");
+        post.setGubaName(config != null ? config.getDisplayGubaName() : post.getStockName() + "吧");
       }
       if (post.getTitle() == null || post.getTitle().isBlank()) {
         post.setTitle("无标题");
@@ -380,10 +383,20 @@ public class PostServiceImpl implements PostService {
     }
   }
 
-  private double sentimentScore(Post post) {
-    Sentiment sentiment = sentimentMapper.findTopByPostIdAndSource(
-        post.getId(), Sentiment.Source.CONTENT.name());
-    return sentiment != null && sentiment.getScore() != null ? sentiment.getScore() : 0.0;
+  /**
+   * 批量查询帖子情感分数，替代 N+1 逐条查询。
+   */
+  private Map<Long, Double> getBatchSentimentScores(List<Post> posts, String source) {
+    if (posts.isEmpty()) return Map.of();
+    List<Long> postIds = posts.stream().map(Post::getId).toList();
+    List<Map<String, Object>> rows = sentimentMapper.findBatchScores(postIds, source);
+    Map<Long, Double> scoreMap = new HashMap<>();
+    for (Map<String, Object> row : rows) {
+      Long postId = ((Number) row.get("postId")).longValue();
+      Double score = ((Number) row.get("score")).doubleValue();
+      scoreMap.put(postId, score);
+    }
+    return scoreMap;
   }
 
   private void analyzeBatch(List<Post> posts) {

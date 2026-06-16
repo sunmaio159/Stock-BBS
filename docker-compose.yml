@@ -6,10 +6,10 @@ services:
     container_name: stock-bbs-mysql
     restart: unless-stopped
     environment:
-      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:-root}
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:?err}
       MYSQL_DATABASE: stock-bbs-db
     ports:
-      - "3306:3306"
+      - "127.0.0.1:3306:3306"
     volumes:
       - mysql-data:/var/lib/mysql
       - ./sql/create_tables.sql:/docker-entrypoint-initdb.d/01-create-tables.sql:ro
@@ -24,10 +24,13 @@ services:
     image: redis:7-alpine
     container_name: stock-bbs-redis
     restart: unless-stopped
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD}
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_change_me_in_prod}
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
       interval: 10s
       timeout: 3s
       retries: 5
@@ -48,11 +51,11 @@ services:
       DB_PASSWORD: ${DB_PASSWORD:-root}
       DB_URL: jdbc:mysql://mysql:3306/stock-bbs-db?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai
       REDIS_HOST: redis
-      REDIS_PASSWORD: ""
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-redis_change_me_in_prod}
       CACHE_TTL_SECONDS: 3600
       CORS_ORIGINS: http://localhost:5173,http://localhost
     ports:
-      - "8081:8081"
+      - "127.0.0.1:8081:8081"
 
   frontend:
     build:
@@ -63,6 +66,7 @@ services:
     depends_on:
       - backend
     ports:
+      # Public HTTP access — keep open for browser traffic
       - "80:80"
 
 volumes:

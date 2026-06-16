@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.stockbbs.mapper.DataQualityMapper">
+
+  <resultMap id="qualityResultMap" type="com.stockbbs.model.DataQualityCheckResult">
+    <id property="id" column="id"/>
+    <result property="ruleCode" column="rule_code"/>
+    <result property="ruleName" column="rule_name"/>
+    <result property="ruleType" column="rule_type"/>
+    <result property="severity" column="severity"/>
+    <result property="targetType" column="target_type"/>
+    <result property="targetCode" column="target_code"/>
+    <result property="status" column="status"/>
+    <result property="message" column="message"/>
+    <result property="checkTime" column="check_time"/>
+    <result property="createTime" column="create_time"/>
+  </resultMap>
+
+  <select id="findEnabledRules" resultType="map">
+    SELECT rule_code AS ruleCode,
+           rule_name AS ruleName,
+           rule_type AS ruleType,
+           severity AS severity,
+           description AS description
+    FROM data_quality_rule
+    WHERE enabled = 1
+    ORDER BY id ASC
+  </select>
+
+  <select id="findMonitorCodes" resultType="string">
+    SELECT stock_code FROM sys_stock_config WHERE is_monitor = 1 ORDER BY stock_code ASC
+  </select>
+
+  <select id="countQuotes" resultType="int">
+    SELECT COUNT(1) FROM market_quote_realtime WHERE stock_code = #{stockCode}
+  </select>
+
+  <select id="countKlines" resultType="int">
+    SELECT COUNT(1) FROM market_kline_day WHERE stock_code = #{stockCode}
+  </select>
+
+  <select id="countFactors" resultType="int">
+    SELECT COUNT(1) FROM factor_daily WHERE stock_code = #{stockCode}
+  </select>
+
+  <select id="findLatestTaskRuns" resultType="map">
+    SELECT t.id AS taskId,
+           t.task_name AS taskName,
+           t.task_type AS taskType,
+           r.status AS status,
+           r.target_code AS targetCode,
+           r.success_count AS successCount,
+           r.error_message AS errorMessage,
+           r.start_time AS startTime
+    FROM collect_task t
+    INNER JOIN collect_task_run r ON r.id = (
+      SELECT r2.id FROM collect_task_run r2
+      WHERE r2.task_id = t.id
+      ORDER BY r2.start_time DESC, r2.id DESC
+      LIMIT 1
+    )
+  </select>
+
+  <select id="findRecentResults" resultMap="qualityResultMap">
+    SELECT * FROM data_quality_check_result
+    <where>
+      <if test="status != null and status != ''">
+        AND status = #{status}
+      </if>
+    </where>
+    ORDER BY check_time DESC, id DESC
+    LIMIT #{limit}
+  </select>
+
+  <select id="findSummary" resultType="map">
+    SELECT status AS status, COUNT(1) AS count
+    FROM data_quality_check_result
+    WHERE check_time = (SELECT MAX(check_time) FROM data_quality_check_result)
+    GROUP BY status
+  </select>
+
+  <insert id="insertResult" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+    INSERT INTO data_quality_check_result (rule_code, rule_name, rule_type, severity,
+      target_type, target_code, status, message, check_time)
+    VALUES (#{ruleCode}, #{ruleName}, #{ruleType}, #{severity},
+      #{targetType}, #{targetCode}, #{status}, #{message}, #{checkTime})
+  </insert>
+</mapper>

@@ -25,4 +25,19 @@ public class StockConfig {
   public void setCollectInterval(Integer collectInterval) { this.collectInterval = collectInterval; }
   public LocalDateTime getLastCollectTime() { return lastCollectTime; }
   public void setLastCollectTime(LocalDateTime lastCollectTime) { this.lastCollectTime = lastCollectTime; }
+
+  /**
+   * 获取显示名称：优先使用配置的 stockName，否则返回股票代码
+   */
+  public String getDisplayName() {
+    return (stockName != null && !stockName.isBlank()) ? stockName : stockCode;
+  }
+
+  /**
+   * 获取股吧显示名称：优先使用配置的 gubaName，否则返回 "{显示名称}吧"
+   */
+  public String getDisplayGubaName() {
+    if (gubaName != null && !gubaName.isBlank()) return gubaName;
+    return getDisplayName() + "吧";
+  }
 }

@@ -1,0 +1,148 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.stockbbs.mapper.FactorMapper">
+
+  <resultMap id="factorDailyMap" type="com.stockbbs.model.FactorDaily">
+    <id property="id" column="id"/>
+    <result property="stockCode" column="stock_code"/>
+    <result property="tradeDate" column="trade_date"/>
+    <result property="closePrice" column="close_price"/>
+    <result property="changePct" column="change_pct"/>
+    <result property="ma5" column="ma5"/>
+    <result property="ma10" column="ma10"/>
+    <result property="ma20" column="ma20"/>
+    <result property="volumeRatio" column="volume_ratio"/>
+    <result property="turnover" column="turnover"/>
+    <result property="amount" column="amount"/>
+    <result property="volatility20" column="volatility20"/>
+    <result property="trendScore" column="trend_score"/>
+    <result property="heatScore" column="heat_score"/>
+    <result property="riskScore" column="risk_score"/>
+    <result property="createTime" column="create_time"/>
+    <result property="updateTime" column="update_time"/>
+  </resultMap>
+
+  <resultMap id="klineMap" type="com.stockbbs.model.MarketKlineDay">
+    <id property="id" column="id"/>
+    <result property="stockCode" column="stock_code"/>
+    <result property="tradeDate" column="trade_date"/>
+    <result property="open" column="open"/>
+    <result property="high" column="high"/>
+    <result property="low" column="low"/>
+    <result property="close" column="close"/>
+    <result property="volume" column="volume"/>
+    <result property="amount" column="amount"/>
+  </resultMap>
+
+  <select id="findCodesWithKline" resultType="string">
+    SELECT DISTINCT stock_code FROM market_kline_day ORDER BY stock_code ASC
+  </select>
+
+  <select id="findRecentKlines" resultMap="klineMap">
+    SELECT * FROM market_kline_day
+    WHERE stock_code = #{stockCode}
+    ORDER BY trade_date DESC
+    LIMIT #{limit}
+  </select>
+
+  <select id="findLatestQuoteMetrics" resultType="map">
+    SELECT q.turnover AS turnover,
+           q.amount AS amount,
+           q.change_pct AS realtimeChangePct
+    FROM market_quote_realtime q
+    WHERE q.stock_code = #{stockCode}
+    ORDER BY q.quote_time DESC, q.id DESC
+    LIMIT 1
+  </select>
+
+  <select id="findLatestFactor" resultMap="factorDailyMap">
+    SELECT * FROM factor_daily
+    WHERE stock_code = #{stockCode}
+    ORDER BY trade_date DESC
+    LIMIT 1
+  </select>
+
+  <select id="findLatestTradeDate" resultType="java.time.LocalDate">
+    SELECT MAX(trade_date) FROM factor_daily
+  </select>
+
+  <select id="findFactorRank" resultType="map">
+    SELECT f.stock_code AS stockCode,
+           COALESCE(
+             (SELECT q.stock_name FROM market_quote_realtime q WHERE q.stock_code = f.stock_code ORDER BY q.quote_time DESC LIMIT 1),
+             f.stock_code
+           ) AS stockName,
+           sm.industry AS industry,
+           f.trade_date AS tradeDate,
+           f.close_price AS closePrice,
+           f.change_pct AS changePct,
+           f.ma5 AS ma5,
+           f.ma10 AS ma10,
+           f.ma20 AS ma20,
+           f.volume_ratio AS volumeRatio,
+           f.turnover AS turnover,
+           f.amount AS amount,
+           f.volatility20 AS volatility20,
+           f.trend_score AS trendScore,
+           f.heat_score AS heatScore,
+           f.risk_score AS riskScore,
+           s.total_score AS totalScore,
+           s.score_reason AS scoreReason
+    FROM factor_daily f
+    LEFT JOIN stock_score_daily s ON s.stock_code = f.stock_code AND s.trade_date = f.trade_date
+    LEFT JOIN stock_master sm ON sm.stock_code = f.stock_code
+    WHERE f.trade_date = #{tradeDate}
+    ORDER BY
+    <choose>
+      <when test="factor == 'change_pct'">f.change_pct DESC</when>
+      <when test="factor == 'volume_ratio'">f.volume_ratio DESC</when>
+      <when test="factor == 'amount'">f.amount DESC</when>
+      <when test="factor == 'volatility20'">f.volatility20 DESC</when>
+      <when test="factor == 'trend_score'">f.trend_score DESC</when>
+      <when test="factor == 'heat_score'">f.heat_score DESC</when>
+      <when test="factor == 'risk_score'">f.risk_score ASC</when>
+      <otherwise>s.total_score DESC</otherwise>
+    </choose>, f.stock_code ASC
+    LIMIT #{limit}
+  </select>
+
+  <insert id="upsertFactorDaily">
+    INSERT INTO factor_daily (stock_code, trade_date, close_price, change_pct, ma5, ma10, ma20,
+      volume_ratio, turnover, amount, volatility20, trend_score, heat_score, risk_score)
+    VALUES (#{stockCode}, #{tradeDate}, #{closePrice}, #{changePct}, #{ma5}, #{ma10}, #{ma20},
+      #{volumeRatio}, #{turnover}, #{amount}, #{volatility20}, #{trendScore}, #{heatScore}, #{riskScore})
+    ON DUPLICATE KEY UPDATE
+      close_price = VALUES(close_price),
+      change_pct = VALUES(change_pct),
+      ma5 = VALUES(ma5),
+      ma10 = VALUES(ma10),
+      ma20 = VALUES(ma20),
+      volume_ratio = VALUES(volume_ratio),
+      turnover = VALUES(turnover),
+      amount = VALUES(amount),
+      volatility20 = VALUES(volatility20),
+      trend_score = VALUES(trend_score),
+      heat_score = VALUES(heat_score),
+      risk_score = VALUES(risk_score)
+  </insert>
+
+  <insert id="upsertStockScore">
+    INSERT INTO stock_score_daily (stock_code, trade_date, trend_score, heat_score, risk_score, total_score, score_reason)
+    VALUES (#{stockCode}, #{tradeDate}, #{trendScore}, #{heatScore}, #{riskScore}, #{totalScore}, #{scoreReason})
+    ON DUPLICATE KEY UPDATE
+      trend_score = VALUES(trend_score),
+      heat_score = VALUES(heat_score),
+      risk_score = VALUES(risk_score),
+      total_score = VALUES(total_score),
+      score_reason = VALUES(score_reason)
+  </insert>
+
+  <delete id="deleteFactorByStockCode">
+    DELETE FROM factor_daily WHERE stock_code = #{stockCode}
+  </delete>
+
+  <delete id="deleteScoreByStockCode">
+    DELETE FROM stock_score_daily WHERE stock_code = #{stockCode}
+  </delete>
+</mapper>

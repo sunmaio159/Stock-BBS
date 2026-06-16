@@ -47,22 +47,22 @@ class PostServiceTest {
   void getPosts_withCodeAndKeyword_shouldFilter() {
     String code = "600519";
     String keyword = "茅台";
-    when(postMapper.findByCondition(eq(code), eq(keyword))).thenReturn(
+    when(postMapper.findByCondition(eq(code), eq(keyword), eq("LATEST_POST"))).thenReturn(
         List.of(createPost("600519", "茅台利好", "test")));
 
-    Map<String, Object> result = postService.getPosts(code, keyword, 0, 10);
+    Map<String, Object> result = postService.getPosts(code, keyword, "LATEST_POST", 0, 10);
 
     assertEquals(1L, result.get("totalElements"));
   }
 
   @Test
   void getPosts_emptyCode_shouldReturnAll() {
-    when(postMapper.findByCondition(anyString(), eq(""))).thenReturn(List.of());
+    when(postMapper.findByCondition(anyString(), eq(""), eq("LATEST_POST"))).thenReturn(List.of());
 
-    Map<String, Object> result = postService.getPosts("", "", 0, 10);
+    Map<String, Object> result = postService.getPosts("", "", "LATEST_POST", 0, 10);
 
     assertEquals(0L, result.get("totalElements"));
-    verify(postMapper).findByCondition(anyString(), eq(""));
+    verify(postMapper).findByCondition(anyString(), eq(""), eq("LATEST_POST"));
   }
 
   @Test
@@ -97,6 +97,7 @@ class PostServiceTest {
     Post existing = createPost("600519", "title", null);
     existing.setFid("fid001");
     existing.setPublishTime(LocalDateTime.now());
+    existing.setPostSource("LATEST_POST");
 
     Post crawled = createPost("600519", "title", null);
     crawled.setFid("fid001");
@@ -161,16 +162,13 @@ class PostServiceTest {
     p1.setId(1L);
     p1.setPublishTime(LocalDateTime.of(2026, 6, 10, 10, 0));
 
-    Sentiment s = new Sentiment();
-    s.setScore(6.0);
-    s.setPostId(1L);
-
     when(stockConfigMapper.findByStockCode(code)).thenReturn(createConfig(code, "贵州茅台", "贵州茅台吧"));
     when(postMapper.findTop5ByStockCodeAndPublishTimeNotNullOrderByPublishTimeDesc(code))
         .thenReturn(List.of(p1));
     when(postMapper.countByStockCode(code)).thenReturn(1L);
-    when(sentimentMapper.findTopByPostIdAndSource(1L, Sentiment.Source.CONTENT.name()))
-        .thenReturn(s);
+    // Now uses getBatchSentimentScores → findBatchScores
+    when(sentimentMapper.findBatchScores(eq(List.of(1L)), eq(Sentiment.Source.CONTENT.name())))
+        .thenReturn(List.of(Map.of("postId", 1L, "score", 6.0)));
 
     Map<String, Object> result = postService.getOverview(code);
 
@@ -192,8 +190,9 @@ class PostServiceTest {
     when(postMapper.findTop5ByStockCodeAndPublishTimeNotNullOrderByPublishTimeDesc(code))
         .thenReturn(List.of(p1));
     when(postMapper.countByStockCode(code)).thenReturn(1L);
-    when(sentimentMapper.findTopByPostIdAndSource(1L, Sentiment.Source.CONTENT.name()))
-        .thenReturn(null);
+    // Empty batch scores → default to 0
+    when(sentimentMapper.findBatchScores(eq(List.of(1L)), eq(Sentiment.Source.CONTENT.name())))
+        .thenReturn(List.of());
 
     Map<String, Object> result = postService.getOverview(code);
 

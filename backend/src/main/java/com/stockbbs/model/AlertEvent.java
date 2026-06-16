@@ -7,11 +7,15 @@ public class AlertEvent {
   private String stockCode;
   private String stockName;
   private String alertType;
+  private Long ruleId;
+  private String ruleCode;
   private String severity;
   private String title;
   private String message;
+  private String metricCode;
   private Double metricValue;
   private Double thresholdValue;
+  private String metricUnit;
   private String status;
   private Integer triggerCount;
   private LocalDateTime firstTriggerTime;
@@ -28,16 +32,24 @@ public class AlertEvent {
   public void setStockName(String stockName) { this.stockName = stockName; }
   public String getAlertType() { return alertType; }
   public void setAlertType(String alertType) { this.alertType = alertType; }
+  public Long getRuleId() { return ruleId; }
+  public void setRuleId(Long ruleId) { this.ruleId = ruleId; }
+  public String getRuleCode() { return ruleCode; }
+  public void setRuleCode(String ruleCode) { this.ruleCode = ruleCode; }
   public String getSeverity() { return severity; }
   public void setSeverity(String severity) { this.severity = severity; }
   public String getTitle() { return title; }
   public void setTitle(String title) { this.title = title; }
   public String getMessage() { return message; }
   public void setMessage(String message) { this.message = message; }
+  public String getMetricCode() { return metricCode; }
+  public void setMetricCode(String metricCode) { this.metricCode = metricCode; }
   public Double getMetricValue() { return metricValue; }
   public void setMetricValue(Double metricValue) { this.metricValue = metricValue; }
   public Double getThresholdValue() { return thresholdValue; }
   public void setThresholdValue(Double thresholdValue) { this.thresholdValue = thresholdValue; }
+  public String getMetricUnit() { return metricUnit; }
+  public void setMetricUnit(String metricUnit) { this.metricUnit = metricUnit; }
   public String getStatus() { return status; }
   public void setStatus(String status) { this.status = status; }
   public Integer getTriggerCount() { return triggerCount; }

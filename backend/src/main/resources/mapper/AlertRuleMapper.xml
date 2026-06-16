@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.stockbbs.mapper.AlertRuleMapper">
+
+  <resultMap id="alertRuleMap" type="com.stockbbs.model.AlertRule">
+    <id property="id" column="id"/>
+    <result property="ruleCode" column="rule_code"/>
+    <result property="ruleName" column="rule_name"/>
+    <result property="alertType" column="alert_type"/>
+    <result property="severity" column="severity"/>
+    <result property="enabled" column="enabled"/>
+    <result property="description" column="description"/>
+    <result property="createTime" column="create_time"/>
+    <result property="updateTime" column="update_time"/>
+  </resultMap>
+
+  <resultMap id="conditionMap" type="com.stockbbs.model.AlertRuleCondition">
+    <id property="id" column="id"/>
+    <result property="ruleId" column="rule_id"/>
+    <result property="metricCode" column="metric_code"/>
+    <result property="operator" column="operator"/>
+    <result property="thresholdValue" column="threshold_value"/>
+    <result property="unit" column="unit"/>
+    <result property="createTime" column="create_time"/>
+  </resultMap>
+
+  <select id="findAll" resultMap="alertRuleMap">
+    SELECT * FROM alert_rule ORDER BY id ASC
+  </select>
+
+  <select id="findEnabled" resultMap="alertRuleMap">
+    SELECT * FROM alert_rule WHERE enabled = 1 ORDER BY id ASC
+  </select>
+
+  <select id="findConditionsByRuleIds" resultMap="conditionMap">
+    SELECT * FROM alert_rule_condition
+    WHERE rule_id IN
+    <foreach collection="ruleIds" item="id" open="(" separator="," close=")">
+      #{id}
+    </foreach>
+    ORDER BY rule_id ASC, id ASC
+  </select>
+
+  <select id="findById" resultMap="alertRuleMap">
+    SELECT * FROM alert_rule WHERE id = #{id} LIMIT 1
+  </select>
+
+  <update id="updateRule">
+    UPDATE alert_rule
+    SET rule_name = #{ruleName},
+        severity = #{severity},
+        enabled = #{enabled},
+        description = #{description}
+    WHERE id = #{id}
+  </update>
+
+  <update id="updateCondition">
+    UPDATE alert_rule_condition
+    SET operator = #{operator},
+        threshold_value = #{thresholdValue},
+        unit = #{unit}
+    WHERE id = #{id}
+  </update>
+
+  <update id="toggle">
+    UPDATE alert_rule SET enabled = #{enabled} WHERE id = #{id}
+  </update>
+
+  <insert id="insertCondition">
+    INSERT INTO alert_rule_condition (rule_id, metric_code, operator, threshold_value, unit)
+    VALUES (#{ruleId}, #{metricCode}, #{operator}, #{thresholdValue}, #{unit})
+  </insert>
+</mapper>

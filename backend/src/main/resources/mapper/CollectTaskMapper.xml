@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+  "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.stockbbs.mapper.CollectTaskMapper">
+
+  <resultMap id="taskMap" type="com.stockbbs.model.CollectTask">
+    <id property="id" column="id"/>
+    <result property="taskName" column="task_name"/>
+    <result property="sourceType" column="source_type"/>
+    <result property="taskType" column="task_type"/>
+    <result property="enabled" column="enabled"/>
+    <result property="cronExpr" column="cron_expr"/>
+    <result property="remark" column="remark"/>
+    <result property="createTime" column="create_time"/>
+    <result property="updateTime" column="update_time"/>
+  </resultMap>
+
+  <resultMap id="runMap" type="com.stockbbs.model.CollectTaskRun">
+    <id property="id" column="id"/>
+    <result property="taskId" column="task_id"/>
+    <result property="status" column="status"/>
+    <result property="targetCode" column="target_code"/>
+    <result property="startTime" column="start_time"/>
+    <result property="endTime" column="end_time"/>
+    <result property="durationMs" column="duration_ms"/>
+    <result property="successCount" column="success_count"/>
+    <result property="errorMessage" column="error_message"/>
+  </resultMap>
+
+  <resultMap id="sourceMap" type="com.stockbbs.model.DataSourceStatus">
+    <id property="id" column="id"/>
+    <result property="sourceType" column="source_type"/>
+    <result property="status" column="status"/>
+    <result property="successRate" column="success_rate"/>
+    <result property="lastSuccessTime" column="last_success_time"/>
+    <result property="lastErrorTime" column="last_error_time"/>
+    <result property="lastErrorMessage" column="last_error_message"/>
+    <result property="updateTime" column="update_time"/>
+  </resultMap>
+
+  <select id="findTaskSummaries" resultType="map">
+    SELECT t.id AS id,
+           t.task_name AS taskName,
+           t.source_type AS sourceType,
+           t.task_type AS taskType,
+           t.enabled AS enabled,
+           t.cron_expr AS cronExpr,
+           t.remark AS remark,
+           r.status AS lastStatus,
+           r.target_code AS lastTargetCode,
+           r.start_time AS lastStartTime,
+           r.end_time AS lastEndTime,
+           r.duration_ms AS lastDurationMs,
+           r.success_count AS lastSuccessCount,
+           r.error_message AS lastErrorMessage
+    FROM collect_task t
+    LEFT JOIN collect_task_run r ON r.id = (
+      SELECT r2.id FROM collect_task_run r2
+      WHERE r2.task_id = t.id
+      ORDER BY r2.start_time DESC, r2.id DESC
+      LIMIT 1
+    )
+    ORDER BY t.id ASC
+  </select>
+
+  <select id="findByTaskType" resultMap="taskMap">
+    SELECT * FROM collect_task WHERE task_type = #{taskType} LIMIT 1
+  </select>
+
+  <select id="findById" resultMap="taskMap">
+    SELECT * FROM collect_task WHERE id = #{id} LIMIT 1
+  </select>
+
+  <select id="findRuns" resultMap="runMap">
+    SELECT * FROM collect_task_run
+    WHERE task_id = #{taskId}
+    ORDER BY start_time DESC, id DESC
+    LIMIT #{limit}
+  </select>
+
+  <select id="findSources" resultMap="sourceMap">
+    SELECT * FROM data_source_status ORDER BY update_time DESC, source_type ASC
+  </select>
+
+  <insert id="insertRun" useGeneratedKeys="true" keyProperty="id" keyColumn="id">
+    INSERT INTO collect_task_run (task_id, status, target_code, start_time, success_count)
+    VALUES (#{taskId}, #{status}, #{targetCode}, #{startTime}, #{successCount})
+  </insert>
+
+  <update id="updateRun">
+    UPDATE collect_task_run
+    SET status = #{status},
+        end_time = #{endTime},
+        duration_ms = #{durationMs},
+        success_count = #{successCount},
+        error_message = #{errorMessage}
+    WHERE id = #{id}
+  </update>
+
+  <insert id="upsertSourceSuccess">
+    INSERT INTO data_source_status (source_type, status, success_rate, last_success_time, last_error_message)
+    VALUES (#{sourceType}, 'UP', 1.0000, NOW(), NULL)
+    ON DUPLICATE KEY UPDATE
+      status = 'UP',
+      success_rate = 1.0000,
+      last_success_time = NOW(),
+      last_error_message = NULL
+  </insert>
+
+  <insert id="upsertSourceFailure">
+    INSERT INTO data_source_status (source_type, status, success_rate, last_error_time, last_error_message)
+    VALUES (#{sourceType}, 'DOWN', 0.0000, NOW(), #{message})
+    ON DUPLICATE KEY UPDATE
+      status = 'DOWN',
+      success_rate = 0.0000,
+      last_error_time = NOW(),
+      last_error_message = #{message}
+  </insert>
+
+  <delete id="deleteRunsByTaskId">
+    DELETE FROM collect_task_run WHERE task_id = #{taskId}
+  </delete>
+
+  <delete id="deleteTaskById">
+    DELETE FROM collect_task WHERE id = #{id}
+  </delete>
+</mapper>

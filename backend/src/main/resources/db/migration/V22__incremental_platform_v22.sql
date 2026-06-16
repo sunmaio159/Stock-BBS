@@ -1,0 +1,2 @@
+-- Stock-BBS platform upgrade v22
+-- No longer needed: stock_name is now fetched from market_quote_realtime.

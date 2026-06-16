@@ -1,0 +1,18 @@
+{
+  "name": "stock-bbs-optimization",
+  "leadAgentId": "332944cfc00c466dbb032915331a465c",
+  "workspacePath": "f:/codeX/Stock-BBS",
+  "createdAt": "2026-06-14T15:48:36.553Z",
+  "options": {
+    "workspacePath": "f:/codeX/Stock-BBS",
+    "isAutoTeam": false
+  },
+  "members": [
+    {
+      "memberId": "team-lead@stock-bbs-optimization",
+      "name": "team-lead",
+      "role": "Team Lead - coordinates the team and interacts with the user"
+    }
+  ],
+  "isAutoTeam": false
+}

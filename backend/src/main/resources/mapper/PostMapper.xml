@@ -70,6 +70,9 @@
           <when test="postSource == 'LATEST_POST'">
             AND (post_source IS NULL OR post_source = '' OR FIND_IN_SET(#{postSource}, post_source))
           </when>
+          <when test="postSource == 'LATEST_REPLY'">
+            AND (post_source IS NULL OR post_source = '' OR FIND_IN_SET(#{postSource}, post_source))
+          </when>
           <otherwise>
             AND FIND_IN_SET(#{postSource}, post_source)
           </otherwise>
@@ -92,6 +95,9 @@
       <if test="postSource != null and postSource != ''">
         <choose>
           <when test="postSource == 'LATEST_POST'">
+            AND (post_source IS NULL OR post_source = '' OR FIND_IN_SET(#{postSource}, post_source))
+          </when>
+          <when test="postSource == 'LATEST_REPLY'">
             AND (post_source IS NULL OR post_source = '' OR FIND_IN_SET(#{postSource}, post_source))
           </when>
           <otherwise>

@@ -35,9 +35,7 @@ CREATE TABLE IF NOT EXISTS `alert_event` (
   KEY `idx_alert_stock_time` (`stock_code`, `last_trigger_time`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='平台告警事件表';
 
--- If your MySQL version does not support ADD COLUMN IF NOT EXISTS, run the ALTER manually only when the column is absent.
-ALTER TABLE `guba_post`
-  ADD COLUMN IF NOT EXISTS `post_source` varchar(50) DEFAULT 'LATEST_POST' COMMENT '帖子来源维度：LATEST_POST/LATEST_REPLY' AFTER `is_top`;
+-- post_source column is added by SqlMigrationRunner.ensurePostSourceColumn() via information_schema check.
 
 CREATE INDEX `idx_guba_post_stock_publish` ON `guba_post` (`stock_code`, `publish_time`);
 CREATE INDEX `idx_guba_post_stock_collect` ON `guba_post` (`stock_code`, `collect_time`);
