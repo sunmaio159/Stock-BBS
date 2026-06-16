@@ -41,7 +41,7 @@ class LocalAuthInterceptorTest {
 
     assertFalse(allowed);
     verify(response).setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-    assertTrue(body.toString().contains("login required"));
+    assertTrue(body.toString().contains("请先登录"));
   }
 
   @Test

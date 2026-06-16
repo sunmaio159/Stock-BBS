@@ -99,7 +99,7 @@ class ScreenerServiceTest {
     ResponseEntity<ApiResponse<Map<String, Object>>> response = controller.run(Map.of());
 
     assertEquals(400, response.getStatusCodeValue());
-    assertEquals("strategyId is required", response.getBody().getData().get("message"));
+    assertEquals("strategyId is required", response.getBody().getMessage());
     verifyNoInteractions(screenerService);
   }
 

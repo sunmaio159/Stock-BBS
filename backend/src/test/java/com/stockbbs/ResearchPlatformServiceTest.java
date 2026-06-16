@@ -114,7 +114,8 @@ class ResearchPlatformServiceTest {
     assertEquals("tester", loginData.get("username"));
     Map<String, Object> meData = (Map<String, Object>) ((com.stockbbs.model.ApiResponse) me.getBody()).getData();
     assertEquals("admin", meData.get("username"));
-    assertTrue(((Map)overview.getBody()).containsKey("finance"));
+    assertTrue(((com.stockbbs.model.ApiResponse)overview.getBody()).getData() instanceof Map);
+    assertNotNull(((Map)((com.stockbbs.model.ApiResponse)overview.getBody()).getData()).get("finance"));
   }
 
   @Test
@@ -138,11 +139,11 @@ class ResearchPlatformServiceTest {
     when(researchPlatformService.agentPushLogs(20)).thenReturn(List.of(Map.of("pushStatus", "PENDING")));
     AgentReportController controller = new AgentReportController(researchPlatformService);
 
-    assertEquals("AGENT", controller.tasks(20).getBody().get(0).get("taskCode"));
-    assertEquals("FINISHED", controller.runTask("AGENT").getBody().get("status"));
-    assertEquals("RPT_WATCH", controller.watchlistReport().getBody().get("reportCode"));
-    assertEquals("PENDING", controller.pushWechat(Map.of("reportCode", "RPT_WATCH")).getBody().get("status"));
-    assertEquals("PENDING", controller.pushLogs(20).getBody().get(0).get("pushStatus"));
+    assertEquals("AGENT", controller.tasks(20).getBody().getData().get(0).get("taskCode"));
+    assertEquals("FINISHED", controller.runTask("AGENT").getBody().getData().get("status"));
+    assertEquals("RPT_WATCH", controller.watchlistReport().getBody().getData().get("reportCode"));
+    assertEquals("PENDING", controller.pushWechat(Map.of("reportCode", "RPT_WATCH")).getBody().getData().get("status"));
+    assertEquals("PENDING", controller.pushLogs(20).getBody().getData().get(0).get("pushStatus"));
   }
 
   @Test
